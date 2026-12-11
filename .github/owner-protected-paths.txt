@@ -1,0 +1,17 @@
+# Owner-protected paths requiring explicit `owner-signoff` label approval.
+# One glob per line. Lockfiles are intentionally excluded; dependency changes are gated via manifests.
+
+apps/api/app/auth/**
+apps/api/app/security/**
+apps/api/app/services/credentials/**
+apps/api/app/logging.py
+supabase/migrations/**
+supabase/tests/**
+.specify/memory/constitution.md
+docs/constitution.md
+.github/**
+package.json
+apps/*/package.json
+packages/*/package.json
+apps/api/pyproject.toml
+scripts/ci/pyproject.toml

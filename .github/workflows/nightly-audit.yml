@@ -1,0 +1,43 @@
+name: Nightly Dependency Audit
+
+on:
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  nightly-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: "pnpm"
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Run full dependency audit gate
+        run: |
+          uv sync --frozen --project scripts/ci
+          pnpm audit --json > /tmp/pnpm-audit.json || true
+          uv export --frozen --directory apps/api --format requirements-txt --no-hashes -o /tmp/api-reqs.txt
+          uv export --frozen --project scripts/ci --format requirements-txt --no-hashes -o /tmp/ci-reqs.txt
+          uv run --project scripts/ci pip-audit -r /tmp/api-reqs.txt -f json -o /tmp/pip-audit-api.json || true
+          uv run --project scripts/ci pip-audit -r /tmp/ci-reqs.txt -f json -o /tmp/pip-audit-ci.json || true
+          uv run --project scripts/ci python scripts/ci/audit_gate.py \
+            --pnpm-audit /tmp/pnpm-audit.json \
+            --pip-audit /tmp/pip-audit-api.json /tmp/pip-audit-ci.json

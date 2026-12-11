@@ -1,0 +1,22 @@
+title = "Marketly El Posts gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "openai-api-key"
+description = "OpenAI API key (sk- or sk-proj-)"
+regex = '''\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\b'''
+tags = ["secret", "openai"]
+
+[[rules]]
+id = "google-api-key"
+description = "Google / Gemini API key (AIza...)"
+regex = '''\bAIza[0-9A-Za-z_-]{30,}\b'''
+tags = ["secret", "google"]
+
+[[rules]]
+id = "jwt-token"
+description = "Signed JWT token"
+regex = '''\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b'''
+tags = ["secret", "jwt"]
