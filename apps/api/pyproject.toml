@@ -5,14 +5,15 @@ description = "Marketly El Posts FastAPI backend service"
 requires-python = ">=3.12,<3.13"
 dependencies = [
   "fastapi==0.167.0",
+  "httpx==0.29.0",
   "pydantic-settings==2.16.4",
+  "pyjwt[crypto]==2.15.1",
   "python-multipart==0.0.34",
   "uvicorn==0.56.0",
 ]
 
 [dependency-groups]
 dev = [
-  "httpx==0.29.0",
   "mypy==2.4.1",
   "pytest==9.2.0",
   "ruff==0.17.7",
@@ -35,4 +36,5 @@ pythonpath = ["."]
 testpaths = ["tests"]
 markers = [
   "live: tests that call external live providers or services",
+  "integration: tests that need the local Supabase stack",
 ]

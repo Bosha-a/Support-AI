@@ -13,6 +13,18 @@ Applies to every endpoint of the Marketly El Posts API. Shapes are defined in
 - Authentication: `Authorization: Bearer <Supabase access token>` on every route except
   `GET /api/v1/health` and `GET /api/v1/health/ready` (enforced by feature 003).
 
+## Authentication (Feature 003)
+
+- **Transport**: Send `Authorization: Bearer <access_token>` (case-insensitive scheme). Tokens are never read from cookies, query strings, or bodies. OpenAPI declares the `HTTPBearer` security scheme on every protected route.
+- **Public routes**: Only `GET /api/v1/health` and `GET /api/v1/health/ready` accept unauthenticated requests. All other `/api/v1` operations require a valid Supabase JWT.
+- **Identity**: `CurrentUser.id` comes exclusively from verified `sub`; any user ID in path, query, or body is ignored for authorization.
+- **401 failures**: Every auth failure returns `401` with `ErrorEnvelope`, `details: {}`, and `WWW-Authenticate: Bearer`:
+  - `auth.missing_token` — `"Sign in to continue."` (missing or empty bearer header)
+  - `auth.invalid_token` — `"Your session is not valid. Sign in again."` (bad signature, scheme, `alg`/`kid`, `aud`, `iss`, `sub`, `role`, or `is_anonymous`)
+  - `auth.token_expired` — `"Your session has expired. Sign in again."` (valid signature, `exp` passed with zero leeway)
+- **Ordering note**: FastAPI parses JSON bodies before running dependencies, so an unauthenticated request with malformed JSON receives `400 request.malformed`; any well-formed unauthenticated request receives `401`.
+- **Known limitation**: Because API verification is stateless, an already-issued access token remains valid until its `exp` (at most 1 hour) even after sign-out; revoking tokens of deleted accounts belongs to feature 018.
+
 ## Headers
 
 | Header | Direction | Rule |

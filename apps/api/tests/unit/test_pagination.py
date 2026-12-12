@@ -4,15 +4,29 @@ from __future__ import annotations
 
 import base64
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
+from app.auth.deps import CurrentUser, get_current_user
 from app.config import Settings
 from app.main import create_app
 from app.schemas.common import decode_cursor, encode_cursor
+
+
+def _authed_client() -> TestClient:
+    app = create_app(_make_settings())
+    fake_user = CurrentUser(
+        id=uuid4(),
+        email="tester@example.com",
+        access_token=SecretStr("test-token-value"),
+        expires_at=datetime.now(UTC) + timedelta(hours=1),
+    )
+    app.dependency_overrides[get_current_user] = lambda: fake_user
+    return TestClient(app)
 
 
 def _make_settings() -> Settings:
@@ -51,7 +65,7 @@ def test_cursor_round_trip_including_equal_timestamps_us4_ac1_api_r10() -> None:
 @pytest.mark.parametrize("bad_limit", [0, 51])
 def test_limit_out_of_range_returns_422_naming_limit_fr_010(bad_limit: int) -> None:
     """FR-010, API-R10: limit outside 1..50 returns 422 validation.failed naming limit."""
-    client = TestClient(create_app(_make_settings()))
+    client = _authed_client()
     response = client.get(f"/api/v1/brand-kits?limit={bad_limit}")
 
     assert response.status_code == 422
@@ -70,7 +84,7 @@ def test_limit_out_of_range_returns_422_naming_limit_fr_010(bad_limit: int) -> N
 )
 def test_invalid_cursor_returns_400_before_stub_api_r10(bad_cursor: str) -> None:
     """API-R10: Malformed cursor returns 400 pagination.invalid_cursor before reaching 501 stub."""
-    client = TestClient(create_app(_make_settings()))
+    client = _authed_client()
     response = client.get("/api/v1/brand-kits", params={"cursor": bad_cursor})
 
     assert response.status_code == 400
@@ -90,7 +104,7 @@ def test_openapi_limit_parameter_bounds_and_default_us4_ac1() -> None:
 
 def test_oversized_cursor_is_rejected_before_decoding_fr_010() -> None:
     """FR-010: a cursor longer than 512 characters is a validation error naming `cursor`."""
-    client = TestClient(create_app(_make_settings()))
+    client = _authed_client()
     response = client.get("/api/v1/brand-kits", params={"cursor": "A" * 513})
 
     assert response.status_code == 422
