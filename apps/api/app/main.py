@@ -27,6 +27,7 @@ from app.routers.health import router as health_router
 from app.routers.me import router as me_router
 from app.routers.models import router as models_router
 from app.schemas.common import ErrorEnvelope
+from app.services.credentials import close_pool
 
 
 class EnvelopeCORSMiddleware(CORSMiddleware):
@@ -124,6 +125,7 @@ def create_app(
         try:
             yield
         finally:
+            await close_pool()
             if owns_client:
                 await client.aclose()
 

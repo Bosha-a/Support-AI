@@ -47,7 +47,7 @@ def _load_integration_settings() -> Settings:
     if not ENV_FILE.exists():
         pytest.fail("Start the local stack: pnpm dev:start")
     try:
-        return Settings(_env_file=ENV_FILE)  # type: ignore[call-arg]
+        return Settings(_env_file=ENV_FILE, fake_providers=True)  # type: ignore[call-arg]
     except Exception as exc:
         pytest.fail(f"Start the local stack: pnpm dev:start ({exc})")
 

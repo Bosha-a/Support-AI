@@ -160,6 +160,8 @@ jobs:
           EOF
 
       - name: Sync API dependencies and run integration tests
+        env:
+          FAKE_PROVIDERS: "true"
         run: |
           uv sync --frozen --directory apps/api
           uv run --directory apps/api pytest -m integration

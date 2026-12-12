@@ -18,9 +18,10 @@ All schema, grant, and RLS policy changes in Marketly El Posts follow strict for
    - Any PR that adds or alters a table or policy in `public` or `storage` (`CREATE TABLE`, `ALTER TABLE`, `CREATE POLICY`, `ALTER POLICY`, including unqualified table names, which land in `public`) MUST also add or update pgTAP tests under `supabase/tests/`.
 6. **No RLS bypass or anonymous exposure**:
    - Migrations MUST NOT contain `BYPASSRLS`, `DISABLE ROW LEVEL SECURITY`, policies targeting `anon`, `USING (true)` or `WITH CHECK (true)` on user tables, or `GRANT ... TO anon` / `GRANT ... TO public` (PUBLIC includes `anon`).
-7. **Functions in `public` are not callable by default**:
+7. **Functions in `public` are not callable by default; `private` needs `USAGE` for `service_role`**:
    - PostgREST exposes every `public` function at `/rest/v1/rpc/<name>`, and PostgreSQL lets PUBLIC execute new functions. Each new function in `public` MUST `revoke execute on function … from public, anon, authenticated;`, then `grant execute … to authenticated` only if signed-in users should call it.
    - `supabase/tests/014_grants_and_policies.test.sql` fails while any `public` function is executable by `anon` or `authenticated`, so a function meant for users also needs that test's allowlist updated in the same PR.
+   - Schema `private` has no `USAGE` grant for `service_role` by default: migrations adding privileged functions there must ensure `grant usage on schema private to service_role;` and explicitly `revoke all … from public, anon, authenticated; grant execute … to service_role;`.
 
 ## Local Workflow
 

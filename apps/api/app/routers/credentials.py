@@ -1,51 +1,71 @@
-"""Provider credential endpoints (stub)."""
+"""Provider credential endpoints."""
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Response
+from typing import Annotated
 
-from app.errors import NOT_IMPLEMENTED, ApiError
+from fastapi import APIRouter, Depends, Request, Response
+
+from app.auth.deps import CurrentUser, get_current_user
 from app.schemas.common import error_responses
 from app.schemas.credentials import CredentialPut, CredentialsOut, CredentialStatus, Provider
+from app.services.credentials.service import CredentialsService
 
 router = APIRouter(prefix="/api/v1/credentials", tags=["credentials"])
 
 
-@router.get("", response_model=CredentialsOut, responses=error_responses(401, 501))
-def list_credentials() -> CredentialsOut:
+def _get_service(request: Request) -> CredentialsService:
+    return CredentialsService(request.app.state.settings)
+
+
+@router.get("", response_model=CredentialsOut, responses=error_responses(401))
+async def list_credentials(
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+    service: Annotated[CredentialsService, Depends(_get_service)],
+) -> CredentialsOut:
     """List credential statuses across supported providers."""
-    raise ApiError(501, NOT_IMPLEMENTED, "Not implemented yet.")
+    return CredentialsOut(items=await service.list_status(user.id))
 
 
 @router.put(
     "/{provider}",
     response_model=CredentialStatus,
-    responses=error_responses(400, 401, 404, 422, 502, 501),
+    responses=error_responses(400, 401, 404, 422, 502),
 )
-def put_credential(provider: Provider, payload: CredentialPut) -> CredentialStatus:
+async def put_credential(
+    provider: Provider,
+    payload: CredentialPut,
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+    service: Annotated[CredentialsService, Depends(_get_service)],
+) -> CredentialStatus:
     """Store and verify a provider API key."""
-    _ = (provider, payload)
-    raise ApiError(501, NOT_IMPLEMENTED, "Not implemented yet.")
+    return await service.save(user.id, provider, payload.api_key)
 
 
 @router.post(
     "/{provider}/verify",
     response_model=CredentialStatus,
-    responses=error_responses(401, 404, 409, 502, 501),
+    responses=error_responses(401, 404, 409, 502),
 )
-def verify_credential(provider: Provider) -> CredentialStatus:
+async def verify_credential(
+    provider: Provider,
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+    service: Annotated[CredentialsService, Depends(_get_service)],
+) -> CredentialStatus:
     """Verify an existing stored provider API key."""
-    _ = provider
-    raise ApiError(501, NOT_IMPLEMENTED, "Not implemented yet.")
+    return await service.verify(user.id, provider)
 
 
 @router.delete(
     "/{provider}",
     status_code=204,
     response_class=Response,
-    responses=error_responses(401, 404, 501),
+    responses=error_responses(401, 404),
 )
-def delete_credential(provider: Provider) -> None:
+async def delete_credential(
+    provider: Provider,
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+    service: Annotated[CredentialsService, Depends(_get_service)],
+) -> None:
     """Delete a stored provider API key."""
-    _ = provider
-    raise ApiError(501, NOT_IMPLEMENTED, "Not implemented yet.")
+    await service.remove(user.id, provider)

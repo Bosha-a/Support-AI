@@ -1,10 +1,14 @@
 """Service-role client factories confined to the three authorized modules (AU-R13).
 
-Note: Feature 005 adds ``get_service_pg()`` here for Vault-backed credential storage.
+Authorized callers:
+- ``app.services.credentials`` (``get_service_pg``)
+- ``app.storage.signing`` (``get_service_client``)
+- ``app.scripts.delete_account``
 """
 
 from __future__ import annotations
 
+import asyncpg  # type: ignore[import-untyped]
 from storage3 import AsyncStorageClient
 
 from app.config import Settings
@@ -26,4 +30,15 @@ def get_service_client(settings: Settings) -> AsyncStorageClient:
             "apiKey": service_key,
             "Authorization": f"Bearer {service_key}",
         },
+    )
+
+
+async def get_service_pg(settings: Settings) -> asyncpg.Pool:
+    """Build an asyncpg connection pool for ``app.services.credentials`` only."""
+    return await asyncpg.create_pool(
+        dsn=settings.database_url.get_secret_value(),
+        statement_cache_size=0,
+        min_size=1,
+        max_size=5,
+        command_timeout=5.0,
     )

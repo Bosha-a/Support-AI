@@ -23,6 +23,12 @@ _FORBIDDEN_BYPASS_RE = re.compile(
     re.IGNORECASE,
 )
 
+_FORBIDDEN_VAULT_SYMBOLS = (
+    "vault.decrypted_secrets",
+    "read_provider_key",
+    "store_provider_key",
+)
+
 
 def _module_name_for_path(path: Path, app_root: Path) -> str:
     rel = path.relative_to(app_root.parent).with_suffix("")
@@ -111,6 +117,11 @@ def scan_source_for_violations(
                 violations.append(
                     f"{rel_path}:{lineno}: forbidden RLS bypass/admin token {match.group(1)!r}"
                 )
+            for vault_symbol in _FORBIDDEN_VAULT_SYMBOLS:
+                if vault_symbol in line:
+                    violations.append(
+                        f"{rel_path}:{lineno}: forbidden Vault symbol {vault_symbol!r}"
+                    )
 
     return violations
 
@@ -168,6 +179,20 @@ def test_guard_catches_synthetic_offenders_self_check() -> None:
         rel_path="app/routers/brand_kits.py",
     )
     assert any("DATABASE_URL" in v for v in v4)
+
+    v5 = scan_source_for_violations(
+        'sql = "select private.read_provider_key($1, $2)"\n',
+        module_name="app.routers.credentials",
+        rel_path="app/routers/credentials.py",
+    )
+    assert any("read_provider_key" in v for v in v5)
+
+    v6 = scan_source_for_violations(
+        'sql = "select * from vault.decrypted_secrets"\n',
+        module_name="app.routers.credentials",
+        rel_path="app/routers/credentials.py",
+    )
+    assert any("vault.decrypted_secrets" in v for v in v6)
 
 
 def test_guard_resolves_relative_imports_in_package_init_and_module() -> None:

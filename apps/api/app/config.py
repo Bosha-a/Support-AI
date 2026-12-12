@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     supabase_jwt_secret: SecretStr | None = None
     caption_timeout_s: float = Field(default=60.0, gt=0)
     image_timeout_s: float = Field(default=120.0, gt=0)
+    verify_timeout_s: float = Field(default=8.0, gt=0, le=10)
     fake_providers: bool = False
     git_sha: str = "unknown"
     sentry_dsn: SecretStr | None = None
