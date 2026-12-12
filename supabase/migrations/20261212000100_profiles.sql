@@ -42,4 +42,20 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function private.handle_new_user();
 
+-- Backfill accounts that existed before this migration (e.g. seeded staging testers), with
+-- the same display-name rule as the trigger.
+insert into public.profiles (id, display_name)
+select
+  u.id,
+  left(
+    coalesce(
+      nullif(btrim(u.raw_user_meta_data->>'display_name'), ''),
+      nullif(split_part(u.email, '@', 1), ''),
+      'user'
+    ),
+    80
+  )
+from auth.users as u
+on conflict (id) do nothing;
+
 alter table public.profiles enable row level security;

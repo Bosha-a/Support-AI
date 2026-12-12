@@ -29,6 +29,7 @@ Constitution Articles II.4, II.7, III.3, and III.5 require multi-tenant isolatio
 ## Consequences
 
 - **Defense in depth**: Even if a service omits a `.eq("user_id", ...)` filter, PostgreSQL RLS refuses cross-tenant reads, writes, and Storage access.
+- **Accepted trade-off: owners can also write their own rows directly.** Because `authenticated` holds table grants (FR-003), a signed-in user can call PostgREST and Storage with their own token and change their *own* rows and files, bypassing FastAPI's business validation (for example, editing a generation's `status`). Isolation between users still holds: RLS and the composite foreign keys apply either way, and `provider_credentials` has no client grants. If the API must become the only write path, revoke the write grants and move writes behind `security definer` functions or a dedicated service role; that is a spec change.
 - **Per-request overhead is minimal**: Constructing lightweight `AsyncPostgrestClient` / `AsyncStorageClient` wrappers avoids initializing full `supabase.AsyncClient` auth/realtime state per request.
 - **Explicit boundary for privileged paths**: Any future module attempting to bypass RLS via service-role keys or `DATABASE_URL` fails unit tests (`test_service_role_guard.py`) unless explicitly approved via spec amendment and `owner-signoff`.
 

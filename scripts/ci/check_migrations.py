@@ -13,10 +13,20 @@ CONTRACT_COMMENT_RE = re.compile(r"^--\s*contract:\s*(.+)$", re.IGNORECASE)
 
 DESTRUCTIVE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bdrop\s+table\b", re.IGNORECASE), "DROP TABLE"),
-    (re.compile(r"\bdrop\s+column\b", re.IGNORECASE), "DROP COLUMN"),
     (
+        # COLUMN is optional in PostgreSQL (`alter table t drop x`). Non-destructive drops
+        # (constraint, default, not null, identity, expression) are excluded.
         re.compile(
-            r"\balter\s+column\s+(?:\"[^\"]+\"|[a-zA-Z_][a-zA-Z0-9_]*)\s+(?:set\s+data\s+)?type\b",
+            r"\balter\s+table\b[^;]*?\bdrop\s+(?:column\s+)?(?:if\s+exists\s+)?"
+            r"(?!constraint\b|default\b|not\s+null\b|identity\b|expression\b)[\w\"]+",
+            re.IGNORECASE,
+        ),
+        "DROP COLUMN",
+    ),
+    (
+        # COLUMN is optional here too (`alter table t alter x type int`).
+        re.compile(
+            r"\balter\s+(?:column\s+)?(?:\"[^\"]+\"|[a-zA-Z_][a-zA-Z0-9_]*)\s+(?:set\s+data\s+)?type\b",
             re.IGNORECASE,
         ),
         "ALTER COLUMN ... TYPE",
@@ -61,11 +71,9 @@ SCHEMA_OR_POLICY_PATTERNS: tuple[re.Pattern[str], ...] = (
         re.IGNORECASE,
     ),
     re.compile(
-        r"\bcreate\s+policy\b[^;]*?\bon\s+(?:public|storage)\.",
-        re.IGNORECASE,
-    ),
-    re.compile(
-        r"\balter\s+policy\b[^;]*?\bon\s+(?:public|storage)\.",
+        r"\b(?:create|alter)\s+policy\b[^;]*?\bon\s+(?:(?:public|storage)\.|"
+        + _UNQUALIFIED_NAME
+        + r")",
         re.IGNORECASE,
     ),
 )
@@ -243,17 +251,22 @@ def check_repo(repo: Path, base_ref: str) -> list[str]:
 
         if status.startswith(("R", "C")) and len(parts) >= 3:
             old_path, new_path = parts[1], parts[2]
-            if old_path.startswith("supabase/migrations/"):
+            if old_path.startswith("supabase/migrations/") and status.startswith("R"):
                 errors.append(
-                    f"{old_path}:1: immutable-history: existing migration was renamed or copied to {new_path}"
+                    f"{old_path}:1: immutable-history: existing migration was renamed to {new_path}"
                 )
             if new_path.startswith("supabase/tests/"):
                 has_test_changes = True
+            # The destination is a new migration file: run every added-migration check on it.
+            if new_path.startswith("supabase/migrations/"):
+                added_migrations.append(new_path)
             continue
 
         rel_path = parts[1]
         if rel_path.startswith("supabase/tests/"):
-            has_test_changes = True
+            # Deleting a test is not a companion test for a schema change.
+            if status.startswith(("A", "M")):
+                has_test_changes = True
             continue
 
         if not rel_path.startswith("supabase/migrations/"):

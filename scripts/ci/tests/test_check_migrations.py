@@ -260,3 +260,100 @@ def test_unqualified_table_changes_land_in_public_and_need_tests(
     assert res.returncode == 1
     assert "policy-tests" in res.stdout
 
+
+@pytest.mark.parametrize(
+    "sql_snippet",
+    [
+        "create policy p on brand_kits for select to authenticated using (auth.uid() = id);",
+        "alter policy p on brand_kits using (auth.uid() = id);",
+    ],
+)
+def test_unqualified_policy_changes_need_tests(tmp_path: Path, sql_snippet: str) -> None:
+    repo = _init_repo(tmp_path)
+    (repo / "supabase" / "migrations" / "20261212000200_policy.sql").write_text(
+        f"{sql_snippet}\n", encoding="utf-8"
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "unqualified policy without tests")
+
+    res = _run_check(repo)
+    assert res.returncode == 1
+    assert "policy-tests" in res.stdout
+
+
+@pytest.mark.parametrize(
+    "sql_snippet",
+    [
+        "alter table public.brand_kits drop id;",
+        "alter table public.brand_kits drop if exists id;",
+        "alter table public.brand_kits alter id type text;",
+        "alter table public.brand_kits alter id set data type text;",
+    ],
+)
+def test_destructive_forms_without_column_keyword_need_contract(
+    tmp_path: Path, sql_snippet: str
+) -> None:
+    repo = _init_repo(tmp_path)
+    (repo / "supabase" / "migrations" / "20261212000200_destructive.sql").write_text(
+        f"{sql_snippet}\n", encoding="utf-8"
+    )
+    (repo / "supabase" / "tests" / "010_x.test.sql").write_text("select 1;\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "destructive without column keyword")
+
+    res = _run_check(repo)
+    assert res.returncode == 1
+    assert "expand-contract" in res.stdout
+
+
+def test_non_destructive_alter_column_drops_pass(tmp_path: Path) -> None:
+    repo = _init_repo(tmp_path)
+    (repo / "supabase" / "migrations" / "20261212000200_defaults.sql").write_text(
+        "alter table public.brand_kits alter column id drop default;\n"
+        "alter table public.brand_kits alter id drop not null;\n"
+        "alter table public.brand_kits drop constraint if exists some_check;\n",
+        encoding="utf-8",
+    )
+    (repo / "supabase" / "tests" / "010_x.test.sql").write_text("select 1;\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "non-destructive drops")
+
+    res = _run_check(repo)
+    assert res.returncode == 0, res.stdout
+
+
+def test_deleting_a_test_file_does_not_count_as_policy_tests(tmp_path: Path) -> None:
+    repo = _init_repo(tmp_path)
+    (repo / "supabase" / "tests" / "000_init.test.sql").unlink()
+    (repo / "supabase" / "migrations" / "20261212000200_widgets.sql").write_text(
+        "create table public.widgets (id uuid primary key);\n", encoding="utf-8"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "new table, deleted test")
+
+    res = _run_check(repo)
+    assert res.returncode == 1
+    assert "policy-tests" in res.stdout
+
+
+def test_renamed_migration_destination_is_still_checked(tmp_path: Path) -> None:
+    repo = _init_repo(tmp_path)
+    _git(
+        repo,
+        "mv",
+        "supabase/migrations/20261212000100_init.sql",
+        "supabase/migrations/20261212000300_moved.sql",
+    )
+    moved = repo / "supabase" / "migrations" / "20261212000300_moved.sql"
+    moved.write_text(
+        moved.read_text(encoding="utf-8") + "grant select on public.brand_kits to anon;\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "rename and edit migration")
+
+    res = _run_check(repo)
+    assert res.returncode == 1
+    assert "immutable-history" in res.stdout
+    assert "20261212000300_moved.sql" in res.stdout and "no-bypass" in res.stdout
+

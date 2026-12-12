@@ -7,7 +7,8 @@ values
     'brand-assets',
     false,
     5242880,
-    array['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml']
+    -- No SVG: it can carry script, and feature 009 (FR-003) refuses it.
+    array['image/png', 'image/jpeg', 'image/webp']
   ),
   (
     'generated-images',

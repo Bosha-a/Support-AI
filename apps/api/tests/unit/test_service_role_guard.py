@@ -15,6 +15,7 @@ _FORBIDDEN_KEY_STRINGS = (
     "SUPABASE_SERVICE_ROLE_KEY",
     "service_role_key",
     "database_url",
+    "DATABASE_URL",  # direct os.environ / os.getenv access
 )
 
 _FORBIDDEN_BYPASS_RE = re.compile(
@@ -40,10 +41,15 @@ def _is_allowed_importer(module_name: str) -> bool:
     )
 
 
-def _resolve_import_from(current_module: str, node: ast.ImportFrom) -> str | None:
+def _resolve_import_from(
+    current_module: str, node: ast.ImportFrom, *, is_package: bool = False
+) -> str | None:
     if node.level == 0:
         return node.module
-    pkg_parts = current_module.split(".")[:-1]
+    # In a package's __init__.py, the module *is* the package, so a single dot refers to
+    # the module itself; in an ordinary module it refers to the containing package.
+    module_parts = current_module.split(".")
+    pkg_parts = module_parts if is_package else module_parts[:-1]
     up = node.level - 1
     if up > len(pkg_parts):
         return None
@@ -75,7 +81,9 @@ def scan_source_for_violations(
                             f"{rel_path}:{node.lineno}: forbidden import of {alias.name}"
                         )
             elif isinstance(node, ast.ImportFrom):
-                resolved = _resolve_import_from(module_name, node)
+                resolved = _resolve_import_from(
+                    module_name, node, is_package=rel_path.endswith("__init__.py")
+                )
                 if resolved == "app.security.service_role" or (
                     resolved == "app.security"
                     and any(alias.name == "service_role" for alias in node.names)
@@ -153,3 +161,29 @@ def test_guard_catches_synthetic_offenders_self_check() -> None:
         rel_path="app/routers/brand_kits.py",
     )
     assert any("app/routers/brand_kits.py:1" in v for v in v3)
+
+    v4 = scan_source_for_violations(
+        'url = os.environ["DATABASE_URL"]\n',
+        module_name="app.routers.brand_kits",
+        rel_path="app/routers/brand_kits.py",
+    )
+    assert any("DATABASE_URL" in v for v in v4)
+
+
+def test_guard_resolves_relative_imports_in_package_init_and_module() -> None:
+    """`from ..security import service_role` resolves to app.security both in
+    app/routers/__init__.py (package) and in app/routers/brand_kits.py (module); both
+    are refused."""
+    in_init = scan_source_for_violations(
+        "from ..security import service_role\n",
+        module_name="app.routers",
+        rel_path="app/routers/__init__.py",
+    )
+    assert any("app/routers/__init__.py:1" in v for v in in_init)
+
+    in_module = scan_source_for_violations(
+        "from ..security import service_role\n",
+        module_name="app.routers.brand_kits",
+        rel_path="app/routers/brand_kits.py",
+    )
+    assert any("app/routers/brand_kits.py:1" in v for v in in_module)

@@ -1,7 +1,7 @@
 begin;
 \ir _support/helpers.psql
 
-select plan(31);
+select plan(32);
 
 -- 1-3: Profile creation trigger and display_name fallback (data-model.md profiles)
 select pg_temp.create_user('alice@example.test', '{"display_name": "Alice"}'::jsonb) as alice_id \gset
@@ -344,6 +344,17 @@ select throws_ok(
   '23514',
   null,
   'content_items rejects inconsistent image_path and image dimensions'
+);
+
+-- Caption-only regeneration keeps the source image: two items may share one image_path.
+select lives_ok(
+  format(
+    $q$insert into public.content_items (user_id, generation_id, platform, provider, text_model, caption, original_caption, brand_kit_snapshot, image_path, image_width, image_height)
+       values (%1$L, %2$L, 'instagram', 'gemini', 'm', 'A', 'A', '{}'::jsonb, %3$L, 10, 10),
+              (%1$L, %2$L, 'instagram', 'gemini', 'm', 'B', 'B', '{}'::jsonb, %3$L, 10, 10)$q$,
+    :'alice_id', :'gen_id', :'alice_id' || '/' || :'gen_id' || '/shared.png'
+  ),
+  'two content items can reference the same image_path'
 );
 
 -- updated_at must be the real current instant whatever the session time zone.

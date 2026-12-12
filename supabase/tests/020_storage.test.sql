@@ -1,7 +1,7 @@
 begin;
 \ir _support/helpers.psql
 
-select plan(14);
+select plan(15);
 
 select pg_temp.create_user('storage-a@example.test') as user_a \gset
 select pg_temp.create_user('storage-b@example.test') as user_b \gset
@@ -21,6 +21,11 @@ select is(
   (select public from storage.buckets where id = 'generated-images'),
   false,
   'generated-images bucket exists and is private'
+);
+
+select ok(
+  (select not ('image/svg+xml' = any (allowed_mime_types)) from storage.buckets where id = 'brand-assets'),
+  'brand-assets does not accept SVG'
 );
 
 -- Seed one object per bucket for User A as postgres

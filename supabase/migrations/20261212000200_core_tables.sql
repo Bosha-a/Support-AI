@@ -135,7 +135,9 @@ create table public.content_items (
   caption text not null,
   original_caption text not null,
   hashtags text[] not null default '{}',
-  image_path text unique check (
+  -- Not unique: caption-only regeneration keeps the source image (feature 014, FR-005),
+  -- so a source item and its successor reference the same file.
+  image_path text check (
     image_path is null or split_part(image_path, '/', 1) = user_id::text
   ),
   image_width integer check (image_width is null or image_width > 0),

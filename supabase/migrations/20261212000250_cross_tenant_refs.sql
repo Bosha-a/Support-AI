@@ -1,4 +1,7 @@
 -- Composite same-owner foreign keys and supporting indexes to prevent cross-tenant references.
+-- Runs before 20261212000300_rls_and_grants.sql: each migration applies in its own
+-- transaction, so if a push stopped between the two, client roles must not already be able
+-- to write rows these constraints would reject.
 
 alter table public.brand_kits
   add constraint brand_kits_id_user_id_key unique (id, user_id);

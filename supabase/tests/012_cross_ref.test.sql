@@ -114,10 +114,15 @@ select ok(
 
 -- Deleting source content item sets source_content_id to null on regenerated item
 delete from public.content_items where id = :'content_a_src'::uuid;
+-- Count the row too: a deleted row would also read as NULL.
 select is(
-  (select source_content_id from public.content_items where id = :'content_a_regen'::uuid),
-  null,
-  'deleting source content_item nulls source_content_id on regenerated item'
+  (
+    select count(*)::int
+    from public.content_items
+    where id = :'content_a_regen'::uuid and source_content_id is null
+  ),
+  1,
+  'deleting source content_item keeps the regenerated item and nulls its source_content_id'
 );
 
 -- Deleting generation cascades to its content_items
