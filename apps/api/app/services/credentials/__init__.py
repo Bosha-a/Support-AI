@@ -2,6 +2,6 @@
 
 from __future__ import annotations
 
-from app.services.credentials.store import CredentialStore, close_pool
+from app.services.credentials.store import CredentialStore, StoredKey, close_pool
 
-__all__ = ["CredentialStore", "close_pool"]
+__all__ = ["CredentialStore", "StoredKey", "close_pool"]

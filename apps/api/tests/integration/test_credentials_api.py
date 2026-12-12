@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import subprocess
+from collections.abc import Awaitable, Callable
 from uuid import UUID
 
 import httpx
@@ -258,3 +259,37 @@ async def test_credentials_replace_concurrent_verify_and_delete_us2(
     del_2 = await api.delete("/api/v1/credentials/openai", headers=headers)
     assert del_2.status_code == 404
     assert del_2.json()["error"]["code"] == "credentials.not_found"
+
+
+async def test_slow_check_of_a_replaced_key_does_not_overwrite_its_replacement(
+    api: httpx.AsyncClient,
+    create_user: Callable[..., Awaitable[TestUser]],
+) -> None:
+    """A verification result lands only on the key revision it checked."""
+    user = await create_user()
+    headers = {"Authorization": f"Bearer {user.token}"}
+    slow_key = "fake-" + "slow-" + "0" * 13 + "1"  # passes after 3 s
+    invalid_key = "fake-" + "invalid-" + "0" * 10 + "2"
+
+    async def replace_meanwhile() -> httpx.Response:
+        await asyncio.sleep(0.5)
+        return await api.put(
+            "/api/v1/credentials/openai", headers=headers, json={"api_key": invalid_key}
+        )
+
+    slow_resp, replace_resp = await asyncio.gather(
+        api.put("/api/v1/credentials/openai", headers=headers, json={"api_key": slow_key}),
+        replace_meanwhile(),
+    )
+
+    # Each response describes the key it checked.
+    assert slow_resp.status_code == 200
+    assert slow_resp.json()["status"] == "valid"
+    assert slow_resp.json()["key_hint"] == "…0001"
+    assert replace_resp.json()["status"] == "invalid"
+
+    # The stored state belongs to the replacement, not the slower, older check.
+    listing = await api.get("/api/v1/credentials", headers=headers)
+    openai = next(i for i in listing.json()["items"] if i["provider"] == "openai")
+    assert openai["status"] == "invalid"
+    assert openai["key_hint"] == "…0002"

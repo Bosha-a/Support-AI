@@ -147,7 +147,7 @@ async def test_verification_failed_with_key_detail_logs_only_code_and_redacts_de
             _ = (user_id, provider, key, key_hint)
             return uuid4()
 
-        async def read(self, user_id: UUID, provider: Provider) -> SecretStr | None:
+        async def read(self, user_id: UUID, provider: Provider) -> None:
             _ = (user_id, provider)
             return None
 
@@ -159,11 +159,12 @@ async def test_verification_failed_with_key_detail_logs_only_code_and_redacts_de
             self,
             user_id: UUID,
             provider: Provider,
+            revision: UUID,
             status: object,
             error_code: str | None,
             verified: bool,
         ) -> None:
-            _ = (user_id, provider, status, error_code, verified)
+            _ = (user_id, provider, revision, status, error_code, verified)
 
         async def list(self, user_id: UUID) -> list[CredentialStatus]:
             _ = user_id

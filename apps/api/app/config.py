@@ -9,6 +9,8 @@ from urllib.parse import urlparse
 from pydantic import AnyHttpUrl, Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
 
 def _is_valid_http_origin(origin: str) -> bool:
     parsed = urlparse(origin)
@@ -37,6 +39,9 @@ class Settings(BaseSettings):
     image_timeout_s: float = Field(default=120.0, gt=0)
     verify_timeout_s: float = Field(default=8.0, gt=0, le=10)
     fake_providers: bool = False
+    # PEM text of the CA that signs the database's TLS certificate (for Supabase, the
+    # project's root certificate). Required for any non-loopback DATABASE_URL.
+    database_ssl_root_cert: str | None = None
     git_sha: str = "unknown"
     sentry_dsn: SecretStr | None = None
 
@@ -105,11 +110,24 @@ class Settings(BaseSettings):
     def _validate_cross_field_rules(self) -> Settings:
         if self.environment == "production" and self.fake_providers:
             raise ValueError("FAKE_PROVIDERS must be false when ENVIRONMENT=production")
+        if (
+            self.database_requires_verified_tls()
+            and not (self.database_ssl_root_cert or "").strip()
+        ):
+            raise ValueError(
+                "DATABASE_SSL_ROOT_CERT is required when DATABASE_URL is not a local "
+                "loopback host: provider keys travel over this connection"
+            )
         if self.jwt_mode == "hs256":
             secret = self.supabase_jwt_secret
             if secret is None or not secret.get_secret_value().strip():
                 raise ValueError("SUPABASE_JWT_SECRET is required when JWT_MODE=hs256")
         return self
+
+    def database_requires_verified_tls(self) -> bool:
+        """Whether DATABASE_URL points anywhere but this machine (TLS must be verified)."""
+        host = urlparse(self.database_url.get_secret_value().strip()).hostname or ""
+        return host not in LOOPBACK_HOSTS
 
 
 def _extract_variable_name(loc: tuple[int | str, ...]) -> str:

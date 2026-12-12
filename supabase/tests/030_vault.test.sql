@@ -1,7 +1,7 @@
 begin;
 \ir _support/helpers.psql
 
-select plan(18);
+select plan(22);
 
 select pg_temp.create_user('vault-a@example.test') as user_a \gset
 select pg_temp.create_user('vault-b@example.test') as user_b \gset
@@ -19,17 +19,21 @@ select private.store_provider_key(
   'openai',
   'sk-test-secret-0000000001',
   '…0001'
-) as secret_id_1 \gset
+) as revision_1 \gset
+
+select vault_secret_id as vault_id_1
+  from public.provider_credentials
+ where user_id = :'user_a'::uuid and provider = 'openai' \gset
 
 select is(
-  private.read_provider_key(:'user_a'::uuid, 'openai'),
+  (select api_key from private.read_provider_key(:'user_a'::uuid, 'openai')),
   'sk-test-secret-0000000001',
   'service_role can store and read back key for user A'
 );
 
 select is(
-  private.read_provider_key(:'user_b'::uuid, 'openai'),
-  null,
+  (select count(*)::int from private.read_provider_key(:'user_b'::uuid, 'openai')),
+  0,
   'read_provider_key for user B returns null (KEY-AC3)'
 );
 
@@ -43,7 +47,7 @@ select throws_ok(
   '42501', null, 'authenticated cannot execute private.store_provider_key'
 );
 select throws_ok(
-  format($q$select private.read_provider_key(%L::uuid, 'openai')$q$, :'user_a'),
+  format($q$select * from private.read_provider_key(%L::uuid, 'openai')$q$, :'user_a'),
   '42501', null, 'authenticated cannot execute private.read_provider_key'
 );
 select throws_ok(
@@ -51,7 +55,7 @@ select throws_ok(
   '42501', null, 'authenticated cannot execute private.delete_provider_key'
 );
 select throws_ok(
-  format($q$select private.set_credential_status(%L::uuid, 'openai', 'valid', null, true)$q$, :'user_a'),
+  format($q$select * from private.set_credential_status(%L::uuid, 'openai', %L::uuid, 'valid', null, true)$q$, :'user_a', :'revision_1'),
   '42501', null, 'authenticated cannot execute private.set_credential_status'
 );
 select throws_ok(
@@ -69,16 +73,45 @@ select private.store_provider_key(
   'openai',
   'sk-test-secret-0000000002',
   '…0002'
-) as secret_id_2 \gset
+) as revision_2 \gset
 
 select is(
-  :'secret_id_2'::uuid,
-  :'secret_id_1'::uuid,
+  (select vault_secret_id from public.provider_credentials
+    where user_id = :'user_a'::uuid and provider = 'openai'),
+  :'vault_id_1'::uuid,
   'replacing key reuses the existing vault_secret_id (KEY-AC6)'
 );
 
+select isnt(
+  :'revision_2'::uuid,
+  :'revision_1'::uuid,
+  'replacing key issues a new key_revision'
+);
+
+-- A result for the replaced revision must not touch the new key.
 select is(
-  private.read_provider_key(:'user_a'::uuid, 'openai'),
+  (select count(*)::int from private.set_credential_status(
+     :'user_a'::uuid, 'openai', :'revision_1'::uuid, 'valid', null, true)),
+  0,
+  'set_credential_status for a stale revision updates nothing'
+);
+
+select is(
+  (select status from private.read_provider_key(:'user_a'::uuid, 'openai')),
+  'unverified',
+  'stale verification result leaves the replacement unverified'
+);
+
+select is(
+  (select status from private.set_credential_status(
+     :'user_a'::uuid, 'openai', :'revision_2'::uuid, 'invalid',
+     'provider.invalid_credentials', true)),
+  'invalid',
+  'set_credential_status for the current revision returns the written row'
+);
+
+select is(
+  (select api_key from private.read_provider_key(:'user_a'::uuid, 'openai')),
   'sk-test-secret-0000000002',
   'read_provider_key returns the replaced secret value'
 );
@@ -89,7 +122,7 @@ select throws_ok(
 );
 
 select throws_ok(
-  format($q$select private.set_credential_status(%L::uuid, 'openai', 'bogus', null, true)$q$, :'user_a'),
+  format($q$select * from private.set_credential_status(%L::uuid, 'openai', %L::uuid, 'bogus', null, true)$q$, :'user_a', :'revision_2'),
   '22023', null, 'invalid p_status raises 22023'
 );
 
@@ -134,7 +167,7 @@ select ok(
 reset role;
 
 select is(
-  (select count(*)::int from vault.secrets where id = :'secret_id_1'::uuid),
+  (select count(*)::int from vault.secrets where id = :'vault_id_1'::uuid),
   0,
   'trigger removes secret from vault.secrets on delete_provider_key (KEY-R7)'
 );

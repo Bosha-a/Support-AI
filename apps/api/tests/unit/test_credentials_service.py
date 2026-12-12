@@ -22,6 +22,7 @@ from app.errors import (
 from app.logging import redact
 from app.schemas.credentials import CredentialStatus, Provider
 from app.services.credentials.service import CredentialsService
+from app.services.credentials.store import StoredKey
 from app.services.credentials.verifier import VerificationFailed
 
 pytestmark = pytest.mark.anyio
@@ -46,6 +47,7 @@ class _FakeStore:
         self.events: list[str] = []
         self.secrets: dict[tuple[UUID, Provider], str] = {}
         self.rows: dict[tuple[UUID, Provider], CredentialStatus] = {}
+        self.revisions: dict[tuple[UUID, Provider], UUID] = {}
         self.save_redacted_in_ctx = False
 
     async def save(self, user_id: UUID, provider: Provider, key: SecretStr, key_hint: str) -> UUID:
@@ -61,29 +63,41 @@ class _FakeStore:
             last_verified_at=None,
             last_error_code=None,
         )
-        return uuid4()
+        revision = uuid4()
+        self.revisions[(user_id, provider)] = revision
+        return revision
 
-    async def read(self, user_id: UUID, provider: Provider) -> SecretStr | None:
+    async def read(self, user_id: UUID, provider: Provider) -> StoredKey | None:
         raw = self.secrets.get((user_id, provider))
-        return SecretStr(raw) if raw is not None else None
+        row = self.rows.get((user_id, provider))
+        if raw is None or row is None or row.status is None or row.key_hint is None:
+            return None
+        return StoredKey(
+            key=SecretStr(raw),
+            revision=self.revisions[(user_id, provider)],
+            key_hint=row.key_hint,
+            status=row.status,
+        )
 
     async def delete(self, user_id: UUID, provider: Provider) -> bool:
         existed = (user_id, provider) in self.rows
         self.secrets.pop((user_id, provider), None)
         self.rows.pop((user_id, provider), None)
+        self.revisions.pop((user_id, provider), None)
         return existed
 
     async def set_status(
         self,
         user_id: UUID,
         provider: Provider,
+        revision: UUID,
         status: Literal["unverified", "valid", "invalid"],
         error_code: str | None,
         verified: bool,
-    ) -> None:
+    ) -> CredentialStatus | None:
         row = self.rows.get((user_id, provider))
-        if row is None:
-            return
+        if row is None or self.revisions.get((user_id, provider)) != revision:
+            return None
         self.rows[(user_id, provider)] = CredentialStatus(
             provider=row.provider,
             configured=True,
@@ -92,6 +106,7 @@ class _FakeStore:
             last_verified_at=datetime.now(UTC) if verified else row.last_verified_at,
             last_error_code=error_code,
         )
+        return self.rows[(user_id, provider)]
 
     async def list(self, user_id: UUID) -> list[CredentialStatus]:
         return [
@@ -241,10 +256,11 @@ async def test_get_key_for_job_mark_invalid_and_remove_us2() -> None:
     valid_key = "fake-" + "valid-" + "0" * 12
     await service.save(uid, Provider.OPENAI, SecretStr(valid_key))
     retrieved = await service.get_key_for_job(uid, Provider.OPENAI)
-    assert retrieved.get_secret_value() == valid_key
+    assert retrieved.key.get_secret_value() == valid_key
+    assert valid_key not in repr(retrieved)
 
     # mark_invalid -> sets invalid + provider.invalid_credentials; get_key_for_job raises 409
-    await service.mark_invalid(uid, Provider.OPENAI)
+    await service.mark_invalid(uid, Provider.OPENAI, retrieved.revision)
     statuses = await service.list_status(uid)
     openai_status = next(s for s in statuses if s.provider == Provider.OPENAI)
     assert openai_status.status == "invalid"
@@ -281,3 +297,50 @@ async def test_live_mode_without_adapters_keeps_reads_working_and_reports_unavai
     stored = next(i for i in await service.list_status(user_id) if i.provider == Provider.OPENAI)
     assert stored.configured is True
     assert stored.status == "unverified"
+
+
+async def test_slow_check_of_replaced_key_never_overwrites_the_replacement() -> None:
+    """A verification result is written only for the revision it checked."""
+    uid = uuid4()
+    store = _FakeStore()
+    slow_valid = CredentialsService(
+        _settings(), store=store, verifier=_RecordingVerifier(delay_s=0.2)
+    )
+    fast_invalid = CredentialsService(
+        _settings(),
+        store=store,
+        verifier=_RecordingVerifier(error_code=PROVIDER_INVALID_CREDENTIALS),
+    )
+    old_key = "fake-" + "valid-" + "0" * 12 + "1"
+    new_key = "fake-" + "valid-" + "0" * 12 + "2"
+
+    async def replace_meanwhile() -> CredentialStatus:
+        await asyncio.sleep(0.05)
+        return await fast_invalid.save(uid, Provider.OPENAI, SecretStr(new_key))
+
+    old_result, new_result = await asyncio.gather(
+        slow_valid.save(uid, Provider.OPENAI, SecretStr(old_key)), replace_meanwhile()
+    )
+
+    # The old request reports the decision about the key it checked...
+    assert old_result.status == "valid"
+    assert old_result.key_hint == "…0001"
+    # ...but the stored state belongs to the replacement.
+    assert new_result.status == "invalid"
+    stored = next(i for i in await slow_valid.list_status(uid) if i.provider == Provider.OPENAI)
+    assert stored.status == "invalid"
+    assert stored.key_hint == "…0002"
+
+
+async def test_mark_invalid_for_a_replaced_revision_leaves_the_new_key_alone() -> None:
+    uid = uuid4()
+    store = _FakeStore()
+    service = CredentialsService(_settings(), store=store, verifier=_RecordingVerifier())
+    await service.save(uid, Provider.OPENAI, SecretStr("fake-" + "valid-" + "0" * 12))
+    job_key = await service.get_key_for_job(uid, Provider.OPENAI)
+
+    await service.save(uid, Provider.OPENAI, SecretStr("fake-" + "valid-" + "1" * 12))
+    await service.mark_invalid(uid, Provider.OPENAI, job_key.revision)
+
+    stored = next(i for i in await service.list_status(uid) if i.provider == Provider.OPENAI)
+    assert stored.status == "valid"

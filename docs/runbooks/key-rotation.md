@@ -11,6 +11,8 @@ User-supplied OpenAI and Google Gemini API keys (`BYOK`, Article IV.1) are encry
 ## Rotation (Replacing a Key)
 
 - Saving a new key (`PUT /api/v1/credentials/{provider}` or `private.store_provider_key`) acquires a transaction-scoped advisory lock (`provider_key:{user_id}:{provider}`), updates the existing secret in place via `vault.update_secret`, keeps `vault_secret_id` unchanged, resets `status = 'unverified'` (`last_verified_at = null`, `last_error_code = null`), and immediately re-verifies the new key.
+- Every save stamps a new random `key_revision`. Verification results (and the job hook `mark_invalid`) are written only for the revision that was checked, so a slow check of an old key can never change a replacement's status.
+- The API reaches the database over verified TLS (`DATABASE_SSL_ROOT_CERT`) whenever `DATABASE_URL` is not local.
 - Because secrets are updated in place under the advisory lock, there is at most one `vault.secrets` row per `(user_id, provider)`.
 - Deleting a key (`DELETE /api/v1/credentials/{provider}`) removes the `public.provider_credentials` row; the `after delete` trigger `private.on_credential_deleted()` automatically deletes the backing `vault.secrets` row.
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal, cast
 from uuid import UUID
@@ -16,6 +17,31 @@ from app.schemas.credentials import CredentialStatus, Provider
 from app.security.service_role import get_service_pg
 
 CredentialState = Literal["unverified", "valid", "invalid"]
+
+
+@dataclass(frozen=True, slots=True)
+class StoredKey:
+    """A decrypted key read in one snapshot together with its revision and status."""
+
+    key: SecretStr
+    revision: UUID
+    key_hint: str
+    status: CredentialState
+
+    def __repr__(self) -> str:  # never show the key, even in tracebacks
+        return f"StoredKey(revision={self.revision}, status={self.status})"
+
+
+def _to_status(row: Any) -> CredentialStatus:
+    return CredentialStatus(
+        provider=Provider(str(row["provider"])),
+        configured=True,
+        key_hint=str(row["key_hint"]),
+        status=cast(CredentialState, str(row["status"])),
+        last_verified_at=cast(datetime | None, row["last_verified_at"]),
+        last_error_code=cast(str | None, row["last_error_code"]),
+    )
+
 
 _pool: asyncpg.Pool | None = None
 _pool_loop: asyncio.AbstractEventLoop | None = None
@@ -77,32 +103,38 @@ class CredentialStore:
         key: SecretStr,
         key_hint: str,
     ) -> UUID:
-        """Create or replace a user's encrypted provider key and reset status to unverified."""
+        """Create or replace a user's key, reset it to unverified; return the new revision."""
         pool = await get_pool(self._settings)
         async with pool.acquire() as conn, conn.transaction():
             await conn.execute("set local role service_role")
-            secret_id = await conn.fetchval(
+            revision = await conn.fetchval(
                 "select private.store_provider_key($1, $2, $3, $4)",
                 user_id,
                 provider.value,
                 key.get_secret_value(),
                 key_hint,
             )
-        return UUID(str(secret_id))
+        return UUID(str(revision))
 
-    async def read(self, user_id: UUID, provider: Provider) -> SecretStr | None:
-        """Read and decrypt a user's provider key as ``SecretStr``, or ``None`` if absent."""
+    async def read(self, user_id: UUID, provider: Provider) -> StoredKey | None:
+        """Read a user's key with its revision, hint and status, or ``None`` if absent."""
         pool = await get_pool(self._settings)
         async with pool.acquire() as conn, conn.transaction():
             await conn.execute("set local role service_role")
-            raw = await conn.fetchval(
-                "select private.read_provider_key($1, $2)",
+            row = await conn.fetchrow(
+                "select api_key, key_revision, key_hint, status "
+                "from private.read_provider_key($1, $2)",
                 user_id,
                 provider.value,
             )
-        if raw is None:
+        if row is None:
             return None
-        return SecretStr(str(raw))
+        return StoredKey(
+            key=SecretStr(str(row["api_key"])),
+            revision=UUID(str(row["key_revision"])),
+            key_hint=str(row["key_hint"]),
+            status=cast(CredentialState, str(row["status"])),
+        )
 
     async def delete(self, user_id: UUID, provider: Provider) -> bool:
         """Delete a user's provider credential row and trigger Vault secret removal."""
@@ -120,22 +152,26 @@ class CredentialStore:
         self,
         user_id: UUID,
         provider: Provider,
+        revision: UUID,
         status: CredentialState,
         error_code: str | None,
         verified: bool,
-    ) -> None:
-        """Update verification status, error code, and optionally ``last_verified_at``."""
+    ) -> CredentialStatus | None:
+        """Record a result for ``revision`` only; ``None`` if it was replaced or removed."""
         pool = await get_pool(self._settings)
         async with pool.acquire() as conn, conn.transaction():
             await conn.execute("set local role service_role")
-            await conn.execute(
-                "select private.set_credential_status($1, $2, $3, $4, $5)",
+            row = await conn.fetchrow(
+                "select provider, key_hint, status, last_verified_at, last_error_code "
+                "from private.set_credential_status($1, $2, $3, $4, $5, $6)",
                 user_id,
                 provider.value,
+                revision,
                 status,
                 error_code,
                 verified,
             )
+        return None if row is None else _to_status(row)
 
     async def list(self, user_id: UUID) -> list[CredentialStatus]:
         """List configured credential metadata rows owned by ``user_id``."""
@@ -147,14 +183,4 @@ class CredentialStore:
                 "from private.list_credentials($1)",
                 user_id,
             )
-        return [
-            CredentialStatus(
-                provider=Provider(str(row["provider"])),
-                configured=True,
-                key_hint=str(row["key_hint"]),
-                status=cast(CredentialState, str(row["status"])),
-                last_verified_at=cast(datetime | None, row["last_verified_at"]),
-                last_error_code=cast(str | None, row["last_error_code"]),
-            )
-            for row in rows
-        ]
+        return [_to_status(row) for row in rows]

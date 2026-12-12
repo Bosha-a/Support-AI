@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import UTC, datetime
 from typing import Protocol
 from uuid import UUID
 
@@ -28,7 +29,7 @@ from app.errors import (
 from app.logging import register_secret
 from app.schemas.credentials import CredentialStatus, Provider
 from app.services.credentials.formats import check_format, key_hint
-from app.services.credentials.store import CredentialState, CredentialStore
+from app.services.credentials.store import CredentialState, CredentialStore, StoredKey
 from app.services.credentials.verifier import VerificationFailed, Verifier, get_verifier
 
 logger = logging.getLogger(__name__)
@@ -54,7 +55,7 @@ class CredentialStoreProtocol(Protocol):
         key_hint: str,
     ) -> UUID: ...
 
-    async def read(self, user_id: UUID, provider: Provider) -> SecretStr | None: ...
+    async def read(self, user_id: UUID, provider: Provider) -> StoredKey | None: ...
 
     async def delete(self, user_id: UUID, provider: Provider) -> bool: ...
 
@@ -62,10 +63,11 @@ class CredentialStoreProtocol(Protocol):
         self,
         user_id: UUID,
         provider: Provider,
+        revision: UUID,
         status: CredentialState,
         error_code: str | None,
         verified: bool,
-    ) -> None: ...
+    ) -> CredentialStatus | None: ...
 
     async def list(self, user_id: UUID) -> list[CredentialStatus]: ...
 
@@ -114,20 +116,24 @@ class CredentialsService:
         register_secret(trimmed.get_secret_value())
 
         hint = key_hint(trimmed)
-        await self._store.save(user_id, provider, trimmed, hint)
-        return await self._verify_and_record(user_id, provider, trimmed, on_save=True)
+        revision = await self._store.save(user_id, provider, trimmed, hint)
+        return await self._verify_and_record(
+            user_id, provider, trimmed, revision, hint, on_save=True
+        )
 
     async def verify(self, user_id: UUID, provider: Provider) -> CredentialStatus:
         """Re-verify an already stored provider key and return its updated status."""
-        key = await self._store.read(user_id, provider)
-        if key is None:
+        stored = await self._store.read(user_id, provider)
+        if stored is None:
             raise ApiError(
                 status=409,
                 code=CREDENTIALS_MISSING,
                 message=CREDENTIALS_MESSAGES[CREDENTIALS_MISSING],
             )
-        register_secret(key.get_secret_value())
-        return await self._verify_and_record(user_id, provider, key, on_save=False)
+        register_secret(stored.key.get_secret_value())
+        return await self._verify_and_record(
+            user_id, provider, stored.key, stored.revision, stored.key_hint, on_save=False
+        )
 
     async def remove(self, user_id: UUID, provider: Provider) -> None:
         """Delete a stored provider key and its Vault secret, or raise 404 if absent."""
@@ -139,39 +145,35 @@ class CredentialsService:
                 message=CREDENTIALS_MESSAGES[CREDENTIALS_NOT_FOUND],
             )
 
-    async def get_key_for_job(self, user_id: UUID, provider: Provider) -> SecretStr:
-        """Retrieve a usable provider key for background/generation jobs."""
-        row = next(
-            (item for item in await self._store.list(user_id) if item.provider == provider),
-            None,
-        )
-        if row is None:
+    async def get_key_for_job(self, user_id: UUID, provider: Provider) -> StoredKey:
+        """Return a usable key with its revision for generation jobs.
+
+        The key, its status and its revision come from one read, so a replacement can't
+        slip between the status check and the decryption. Pass ``revision`` back to
+        ``mark_invalid`` if the provider rejects the key.
+        """
+        stored = await self._store.read(user_id, provider)
+        if stored is None:
             raise ApiError(
                 status=409,
                 code=CREDENTIALS_MISSING,
                 message=CREDENTIALS_MESSAGES[CREDENTIALS_MISSING],
             )
-        if row.status == "invalid":
+        if stored.status == "invalid":
             raise ApiError(
                 status=409,
                 code=CREDENTIALS_INVALID,
                 message=CREDENTIALS_MESSAGES[CREDENTIALS_INVALID],
             )
-        key = await self._store.read(user_id, provider)
-        if key is None:
-            raise ApiError(
-                status=409,
-                code=CREDENTIALS_MISSING,
-                message=CREDENTIALS_MESSAGES[CREDENTIALS_MISSING],
-            )
-        register_secret(key.get_secret_value())
-        return key
+        register_secret(stored.key.get_secret_value())
+        return stored
 
-    async def mark_invalid(self, user_id: UUID, provider: Provider) -> None:
-        """Mark a stored key invalid after a provider authentication rejection in a job."""
+    async def mark_invalid(self, user_id: UUID, provider: Provider, revision: UUID) -> None:
+        """Mark the key revision a job used as invalid; a replaced key is left alone."""
         await self._store.set_status(
             user_id,
             provider,
+            revision,
             "invalid",
             PROVIDER_INVALID_CREDENTIALS,
             False,
@@ -182,6 +184,8 @@ class CredentialsService:
         user_id: UUID,
         provider: Provider,
         key: SecretStr,
+        revision: UUID,
+        hint: str,
         *,
         on_save: bool,
     ) -> CredentialStatus:
@@ -214,23 +218,13 @@ class CredentialsService:
                 exc.code,
             )
             if exc.code == PROVIDER_INVALID_CREDENTIALS:
-                await self._store.set_status(
-                    user_id,
-                    provider,
-                    "invalid",
-                    PROVIDER_INVALID_CREDENTIALS,
-                    True,
+                return await self._record(
+                    user_id, provider, revision, hint, "invalid", PROVIDER_INVALID_CREDENTIALS
                 )
-                return await self._require_status(user_id, provider)
             if exc.code == PROVIDER_QUOTA_EXCEEDED:
-                await self._store.set_status(
-                    user_id,
-                    provider,
-                    "valid",
-                    PROVIDER_QUOTA_EXCEEDED,
-                    True,
+                return await self._record(
+                    user_id, provider, revision, hint, "valid", PROVIDER_QUOTA_EXCEEDED
                 )
-                return await self._require_status(user_id, provider)
 
             mapped_code = (
                 exc.code if exc.code in _TRANSIENT_PROVIDER_CODES else PROVIDER_BAD_RESPONSE
@@ -242,11 +236,32 @@ class CredentialsService:
                 details=unreachable_details,
             ) from exc
 
-        await self._store.set_status(user_id, provider, "valid", None, True)
-        return await self._require_status(user_id, provider)
+        return await self._record(user_id, provider, revision, hint, "valid", None)
 
-    async def _require_status(self, user_id: UUID, provider: Provider) -> CredentialStatus:
-        for item in await self._store.list(user_id):
-            if item.provider == provider:
-                return item
-        return _unconfigured_status(provider)
+    async def _record(
+        self,
+        user_id: UUID,
+        provider: Provider,
+        revision: UUID,
+        hint: str,
+        status: CredentialState,
+        error_code: str | None,
+    ) -> CredentialStatus:
+        """Write the result for the checked revision and describe that decision."""
+        written = await self._store.set_status(
+            user_id, provider, revision, status, error_code, True
+        )
+        if written is not None:
+            return written
+        # The key was replaced or removed while it was being checked. Its result is not
+        # stored (the newer key keeps its own status); report the decision for the key
+        # this request checked, never a successor's state.
+        logger.info("credential_verification_superseded provider=%s", provider.value)
+        return CredentialStatus(
+            provider=provider,
+            configured=True,
+            key_hint=hint,
+            status=status,
+            last_verified_at=datetime.now(UTC),
+            last_error_code=error_code,
+        )
