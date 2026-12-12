@@ -1,0 +1,42 @@
+# API Changelog
+
+All notable changes to the Marketly El Posts v1 API contract (`packages/api-client/openapi.json`) are recorded here.
+
+See [API Conventions](api/conventions.md) and [v1 Endpoint Catalog](api/endpoint-catalog.md) for the canonical v1 contract reference.
+
+## Entry Format
+
+Each release or contract change adds a date section (`## YYYY-MM-DD`) with bullets categorized by kind (`added`, `changed`, `breaking`, `deprecated`, or `removed`), naming the affected operations (`METHOD /api/v1/...`). Entries marked `breaking` must state what clients must change.
+
+CI enforces that any pull request modifying `packages/api-client/openapi.json` also updates this file.
+
+## 2026-12-12
+
+- **added**: v1 contract frozen — published typed stubs for the 22 new operations alongside `GET /api/v1/health`:
+  - `GET /api/v1/health/ready`
+  - `GET /api/v1/me`
+  - `GET /api/v1/credentials`
+  - `PUT /api/v1/credentials/{provider}`
+  - `POST /api/v1/credentials/{provider}/verify`
+  - `DELETE /api/v1/credentials/{provider}`
+  - `GET /api/v1/models`
+  - `GET /api/v1/brand-kits`
+  - `POST /api/v1/brand-kits`
+  - `GET /api/v1/brand-kits/{brand_kit_id}`
+  - `PATCH /api/v1/brand-kits/{brand_kit_id}`
+  - `DELETE /api/v1/brand-kits/{brand_kit_id}`
+  - `PUT /api/v1/brand-kits/{brand_kit_id}/logos/{logo_kind}`
+  - `DELETE /api/v1/brand-kits/{brand_kit_id}/logos/{logo_kind}`
+  - `POST /api/v1/generations`
+  - `GET /api/v1/generations/{generation_id}`
+  - `POST /api/v1/generations/{generation_id}/cancel`
+  - `GET /api/v1/content`
+  - `GET /api/v1/content/{content_id}`
+  - `PATCH /api/v1/content/{content_id}`
+  - `DELETE /api/v1/content/{content_id}`
+  - `POST /api/v1/content/{content_id}/regenerate`
+- **added**: `400 request.malformed` is now declared on `POST /api/v1/brand-kits`, `PATCH /api/v1/brand-kits/{brand_kit_id}`, `PUT /api/v1/brand-kits/{brand_kit_id}/logos/{logo_kind}`, `PATCH /api/v1/content/{content_id}`, `POST /api/v1/content/{content_id}/regenerate`, `PUT /api/v1/credentials/{provider}` and `POST /api/v1/generations`.
+- **added**: `500 internal.error` (`ErrorEnvelope`) is now declared on every operation.
+- **changed**: wrong body types and unparseable form/multipart bodies now return `400 request.malformed` (previously `http.400` for form bodies); rejected CORS preflights now return the `ErrorEnvelope`.
+- **changed**: `ContentPatch.revert_caption` is optional in the generated client types (it already defaulted to `false`).
+- **added**: `putBrandKitLogo` helper in `@marketly/api-client` for multipart logo upload; `createApiClient` now requires an https `baseUrl` (http only for loopback hosts).

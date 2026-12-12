@@ -10,7 +10,7 @@ BYOK (Bring Your Own Key) social media content generation workspace built with N
 - `supabase`: Local Supabase config, migrations, pgTAP tests, and local-only `seed.sql`
 - `scripts/dev`: Windows PowerShell developer scripts (`check-prereqs`, `setup`, `start`, `stop`, `reset-db`)
 - `scripts/ci`: Cross-platform Python CI and governance scripts (`uv run --project scripts/ci`)
-- `docs`: Architecture Decision Records (`docs/adr/`), runbooks (`docs/runbooks/`), and Constitution pointer (`docs/constitution.md`)
+- `docs`: Architecture Decision Records (`docs/adr/`), API contract conventions (`docs/api/`), runbooks (`docs/runbooks/`), and Constitution pointer (`docs/constitution.md`)
 
 ## Local Development (Windows Only)
 
@@ -81,5 +81,6 @@ Local seed account (local development only, created by `supabase/seed.sql`):
 
 ## Governance & Security
 
+- See [API Conventions](docs/api/conventions.md), [v1 Endpoint Catalog](docs/api/endpoint-catalog.md), and [API Changelog](docs/api-changelog.md) for the frozen v1 API contract.
 - See [CONTRIBUTING.md](CONTRIBUTING.md) for the pull request flow (`ci-ok`, `ai-review`, `owner-signoff`) and ADR rules.
 - See [SECURITY.md](SECURITY.md) to report security vulnerabilities privately.

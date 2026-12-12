@@ -1,0 +1,88 @@
+# Contract: Shared API Conventions (v1)
+
+Applies to every endpoint of the Marketly El Posts API. Shapes are defined in
+[../data-model.md](../data-model.md); decisions and rationale in [../research.md](../research.md).
+
+## Transport
+
+- Base path: `/api/v1` (FR-003). Nothing is served outside it, including the docs:
+  `/api/v1/docs` and `/api/v1/openapi.json`, enabled in development and staging only (FR-001).
+- Bodies: `application/json; charset=utf-8`, except logo upload (`multipart/form-data`, feature 009).
+  JSON properties and query parameters are snake_case; IDs are UUIDs; timestamps are ISO-8601 UTC
+  with `Z` (FR-004).
+- Authentication: `Authorization: Bearer <Supabase access token>` on every route except
+  `GET /api/v1/health` and `GET /api/v1/health/ready` (enforced by feature 003).
+
+## Headers
+
+| Header | Direction | Rule |
+| --- | --- | --- |
+| `X-Request-ID` | request | Optional. Echoed only if a canonical UUID; otherwise replaced. |
+| `X-Request-ID` | response | Always present (FR-005, SC-002). Equals `error.request_id` on errors. |
+| `Idempotency-Key` | request | Only on `POST /generations` and `POST /content/{content_id}/regenerate`. 8–128 of `[A-Za-z0-9_-]` (FR-011). |
+| `Retry-After` | response | On every 429, in whole seconds. |
+
+## CORS (FR-012)
+
+- `Access-Control-Allow-Origin` is sent only for an origin listed exactly in the environment's
+  `CORS_ORIGINS`. Any other origin gets no CORS grant headers.
+- Allowed methods: `GET, POST, PUT, PATCH, DELETE`. Allowed request headers: `Authorization,
+  Content-Type, Idempotency-Key, X-Request-ID`. Exposed: `X-Request-ID, Retry-After`.
+  Credentials (cookies): not allowed. Preflight cache: 600 s.
+
+## Errors (FR-006–FR-009)
+
+Every non-2xx body:
+
+```json
+{
+  "error": {
+    "code": "validation.failed",
+    "message": "Some fields are invalid.",
+    "details": { "fields": { "name": "Must be 1 to 60 characters." } },
+    "request_id": "6f1c1a8e-3f0e-4c38-9a0e-2a8f4b1d9c11"
+  }
+}
+```
+
+Rules:
+- `message` and `details` never contain secrets, tokens, raw provider responses, submitted values
+  of invalid fields, exception text or stack traces.
+- A resource that does not exist **or belongs to another user** returns 404 `<resource>.not_found`.
+  No endpoint ever returns or declares 403 (FR-008).
+
+### Status code catalog
+
+| Status | Meaning | Code(s) defined here | Notes |
+| --- | --- | --- | --- |
+| 400 | Malformed request | `request.malformed`, `pagination.invalid_cursor` | Unparseable JSON, wrong body type, bad cursor |
+| 401 | Unauthenticated | `auth.missing_token`, `auth.invalid_token`, `auth.token_expired` | Issued by feature 003 |
+| 404 | Not found or not owned | `route.not_found`, `<resource>.not_found` | Resources: `brand_kit`, `logo`, `generation`, `content`, `credentials` |
+| 405 | Method not allowed | `method.not_allowed` | Framework-level only |
+| 409 | Conflict | `idempotency.key_reused` | Features add their own (`credentials.missing`, `generation.not_cancelable`, ...) |
+| 413 | Payload too large | `request.too_large` | Features may add specific codes (`asset.too_large`) |
+| 415 | Unsupported media type | `request.unsupported_media_type` | |
+| 422 | Validation failed | `validation.failed` | `details.fields` required |
+| 429 | Rate limited | `rate_limited.per_minute`, `rate_limited.concurrent` | `Retry-After` required; limits in feature 012 |
+| 500 | Unexpected failure | `internal.error` | Fixed message; nothing from the exception |
+| 501 | Not implemented (stub) | `not_implemented` | Temporary: only until the owning feature ships |
+| 502 | Provider error | `provider.<reason>` | Codes owned by feature 006 |
+| 503 | Dependency unavailable | `dependency.<name>_unavailable` | e.g. `dependency.database_unavailable` |
+
+Adding a code: add a row (or code) here in the owning feature's PR and record it in
+`docs/api-changelog.md`. Codes are never renamed or reused for a different meaning.
+
+## Pagination (FR-010)
+
+- Paginated lists: `GET /api/v1/brand-kits`, `GET /api/v1/content`, and any later list of
+  user-created resources.
+- Request: `?limit=1..50` (default 20), `?cursor=<opaque>`.
+- Response: `{"items": [...], "next_cursor": "<opaque>" | null}`.
+- Fixed collections (`GET /credentials`, `GET /models`) are not paginated.
+
+## Versioning (FR-003)
+
+- Breaking changes go to a new prefix (`/api/v2`) or are recorded as `breaking` in
+  `docs/api-changelog.md` before merge.
+- CI: a PR that changes `packages/api-client/openapi.json` without changing
+  `docs/api-changelog.md` fails the `contract-drift` job.

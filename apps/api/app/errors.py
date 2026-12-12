@@ -1,0 +1,222 @@
+"""Shared API error codes, exception types, and FastAPI exception handlers."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Mapping
+from typing import Any, Literal
+from uuid import UUID, uuid4
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.middleware.request_id import request_id_var
+from app.schemas.common import ErrorBody, ErrorEnvelope
+
+logger = logging.getLogger(__name__)
+
+# Shared error code catalog (contracts/conventions.md)
+REQUEST_MALFORMED = "request.malformed"
+PAGINATION_INVALID_CURSOR = "pagination.invalid_cursor"
+AUTH_MISSING_TOKEN = "auth.missing_token"
+AUTH_INVALID_TOKEN = "auth.invalid_token"
+AUTH_TOKEN_EXPIRED = "auth.token_expired"
+ROUTE_NOT_FOUND = "route.not_found"
+METHOD_NOT_ALLOWED = "method.not_allowed"
+IDEMPOTENCY_KEY_REUSED = "idempotency.key_reused"
+REQUEST_TOO_LARGE = "request.too_large"
+REQUEST_UNSUPPORTED_MEDIA_TYPE = "request.unsupported_media_type"
+VALIDATION_FAILED = "validation.failed"
+RATE_LIMITED_PER_MINUTE = "rate_limited.per_minute"
+RATE_LIMITED_CONCURRENT = "rate_limited.concurrent"
+INTERNAL_ERROR = "internal.error"
+NOT_IMPLEMENTED = "not_implemented"
+
+ERROR_CODE_CATALOG: tuple[str, ...] = (
+    REQUEST_MALFORMED,
+    PAGINATION_INVALID_CURSOR,
+    AUTH_MISSING_TOKEN,
+    AUTH_INVALID_TOKEN,
+    AUTH_TOKEN_EXPIRED,
+    ROUTE_NOT_FOUND,
+    METHOD_NOT_ALLOWED,
+    IDEMPOTENCY_KEY_REUSED,
+    REQUEST_TOO_LARGE,
+    REQUEST_UNSUPPORTED_MEDIA_TYPE,
+    VALIDATION_FAILED,
+    RATE_LIMITED_PER_MINUTE,
+    RATE_LIMITED_CONCURRENT,
+    INTERNAL_ERROR,
+    NOT_IMPLEMENTED,
+)
+
+INTERNAL_ERROR_MESSAGE = "Something went wrong. Please try again."
+
+
+class ApiError(Exception):
+    """Structured API error rendered using ErrorEnvelope."""
+
+    def __init__(
+        self,
+        status: int,
+        code: str,
+        message: str,
+        details: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.status = status
+        self.code = code
+        self.message = message
+        self.details = details if details is not None else {}
+        self.headers = headers
+
+
+_RESOURCE_LABELS: dict[str, str] = {
+    "brand_kit": "Brand Kit",
+    "logo": "Logo",
+    "generation": "Generation",
+    "content": "Content",
+    "credentials": "Credentials",
+}
+
+ResourceName = Literal["brand_kit", "logo", "generation", "content", "credentials"]
+
+
+def not_found(resource: ResourceName) -> ApiError:
+    """Return a 404 ApiError for missing or not-owned resources.
+
+    This helper is the only way to report a missing or not-owned resource;
+    endpoints must never return 403 so existence cannot be probed across tenants.
+    """
+    label = _RESOURCE_LABELS[resource]
+    return ApiError(status=404, code=f"{resource}.not_found", message=f"{label} not found.")
+
+
+def build_error_response(
+    status: int,
+    code: str,
+    message: str,
+    details: dict[str, Any] | None = None,
+    headers: dict[str, str] | None = None,
+) -> JSONResponse:
+    """Create a JSONResponse formatted as ErrorEnvelope with the active request_id."""
+    rid_str = request_id_var.get() or str(uuid4())
+    envelope = ErrorEnvelope(
+        error=ErrorBody(
+            code=code,
+            message=message,
+            details=details if details is not None else {},
+            request_id=UUID(rid_str),
+        )
+    )
+    return JSONResponse(
+        status_code=status,
+        content=envelope.model_dump(mode="json"),
+        headers=headers,
+    )
+
+
+def _format_field_path(loc: tuple[Any, ...]) -> str:
+    if not loc:
+        return "request"
+    prefix = loc[0]
+    rest = loc[1:] if prefix in {"body", "query", "path", "header", "cookie"} else loc
+    if not rest:
+        return str(prefix)
+    if prefix == "header":
+        parts = [str(part).lower().replace("-", "_") for part in rest]
+    else:
+        parts = [str(part) for part in rest]
+    return ".".join(parts)
+
+
+def _sanitize_validation_message(err: Mapping[str, Any]) -> str:
+    msg = str(err.get("msg", "Invalid value."))
+    if msg.startswith("Value error, "):
+        msg = msg.removeprefix("Value error, ")
+    return msg[:300] or "Invalid value."
+
+
+async def _handle_api_error(_request: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, ApiError)
+    return build_error_response(
+        status=exc.status,
+        code=exc.code,
+        message=exc.message,
+        details=exc.details,
+        headers=exc.headers,
+    )
+
+
+async def _handle_validation_error(_request: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, RequestValidationError)
+    errors = exc.errors()
+    for err in errors:
+        err_type = err.get("type")
+        if err_type == "json_invalid" or (
+            err_type in {"model_type", "model_attributes_type"} and err.get("loc") == ("body",)
+        ):
+            return build_error_response(
+                status=400,
+                code=REQUEST_MALFORMED,
+                message="Request body is malformed.",
+            )
+
+    fields: dict[str, str] = {}
+    for err in errors:
+        field_key = _format_field_path(tuple(err.get("loc", ())))
+        fields.setdefault(field_key, _sanitize_validation_message(err))
+
+    return build_error_response(
+        status=422,
+        code=VALIDATION_FAILED,
+        message="Some fields are invalid.",
+        details={"fields": fields},
+    )
+
+
+async def _handle_http_exception(_request: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, StarletteHTTPException)
+    if exc.status_code == 404:
+        code = ROUTE_NOT_FOUND
+        message = "Route not found."
+    elif exc.status_code == 405:
+        code = METHOD_NOT_ALLOWED
+        message = "Method not allowed."
+    elif exc.status_code == 400:
+        # Starlette raises a bare 400 when it cannot parse a form/multipart body.
+        code = REQUEST_MALFORMED
+        message = "Request body is malformed."
+    else:
+        code = f"http.{exc.status_code}"
+        detail = exc.detail
+        message = (
+            detail[:300] if isinstance(detail, str) and detail else f"HTTP {exc.status_code} error."
+        )
+    headers = dict(exc.headers) if exc.headers else None
+    return build_error_response(
+        status=exc.status_code,
+        code=code,
+        message=message,
+        headers=headers,
+    )
+
+
+async def _handle_unexpected_error(_request: Request, exc: Exception) -> JSONResponse:
+    logger.exception("Unhandled exception for request_id=%s", request_id_var.get(), exc_info=exc)
+    return build_error_response(
+        status=500,
+        code=INTERNAL_ERROR,
+        message=INTERNAL_ERROR_MESSAGE,
+    )
+
+
+def install_error_handlers(app: FastAPI) -> None:
+    """Register application error handlers on the FastAPI instance."""
+    app.add_exception_handler(ApiError, _handle_api_error)
+    app.add_exception_handler(RequestValidationError, _handle_validation_error)
+    app.add_exception_handler(StarletteHTTPException, _handle_http_exception)
+    app.add_exception_handler(Exception, _handle_unexpected_error)

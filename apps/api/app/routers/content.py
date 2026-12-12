@@ -1,0 +1,89 @@
+"""Content library and regeneration endpoints (stub).
+
+Ownership: Owning features must raise ``not_found("content")`` for resources belonging to
+other users, and must never raise ``ApiError(403, ...)``.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Response
+
+from app.errors import NOT_IMPLEMENTED, ApiError
+from app.schemas.common import Page, PageParams, error_responses, idempotency_key
+from app.schemas.content import (
+    ContentFilters,
+    ContentItemOut,
+    ContentListItem,
+    ContentPatch,
+    RegenerateRequest,
+)
+from app.schemas.generations import GenerationOut
+
+router = APIRouter(prefix="/api/v1/content", tags=["content"])
+
+
+@router.get(
+    "",
+    response_model=Page[ContentListItem],
+    responses=error_responses(400, 401, 422, 501),
+)
+def list_content(
+    params: Annotated[PageParams, Depends()],
+    filters: Annotated[ContentFilters, Depends()],
+) -> Page[ContentListItem]:
+    """List saved content items with cursor pagination and filters."""
+    _ = (params, filters)
+    raise ApiError(501, NOT_IMPLEMENTED, "Not implemented yet.")
+
+
+@router.get(
+    "/{content_id}",
+    response_model=ContentItemOut,
+    responses=error_responses(401, 404, 501),
+)
+def get_content_item(content_id: UUID) -> ContentItemOut:
+    """Get a single content item detail."""
+    _ = content_id
+    raise ApiError(501, NOT_IMPLEMENTED, "Not implemented yet.")
+
+
+@router.patch(
+    "/{content_id}",
+    response_model=ContentItemOut,
+    responses=error_responses(400, 401, 404, 422, 501),
+)
+def patch_content_item(content_id: UUID, payload: ContentPatch) -> ContentItemOut:
+    """Edit caption, revert caption, or toggle favorite on a content item."""
+    _ = (content_id, payload)
+    raise ApiError(501, NOT_IMPLEMENTED, "Not implemented yet.")
+
+
+@router.delete(
+    "/{content_id}",
+    status_code=204,
+    response_class=Response,
+    responses=error_responses(401, 404, 501),
+)
+def delete_content_item(content_id: UUID) -> None:
+    """Delete a content item."""
+    _ = content_id
+    raise ApiError(501, NOT_IMPLEMENTED, "Not implemented yet.")
+
+
+@router.post(
+    "/{content_id}/regenerate",
+    status_code=202,
+    response_model=GenerationOut,
+    responses=error_responses(400, 401, 404, 409, 422, 429, 501),
+)
+def regenerate_content(
+    content_id: UUID,
+    payload: RegenerateRequest,
+    idem_key: Annotated[str | None, Depends(idempotency_key)] = None,
+) -> GenerationOut:
+    """Regenerate caption, image, or both from an existing content item."""
+    _ = (content_id, payload, idem_key)
+    raise ApiError(501, NOT_IMPLEMENTED, "Not implemented yet.")
