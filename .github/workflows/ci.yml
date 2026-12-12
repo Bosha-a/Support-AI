@@ -125,7 +125,44 @@ jobs:
         run: uv run --directory apps/api mypy --strict app
 
       - name: Run API unit tests
-        run: uv run --directory apps/api pytest -m "not live"
+        run: uv run --directory apps/api pytest -m "not live and not integration"
+
+  api-integration:
+    needs: changes
+    if: needs.changes.outputs.api == 'true' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: "3.6.0"
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Start Supabase and configure API env
+        run: |
+          supabase start
+          eval "$(supabase status -o env)"
+          cat <<EOF > apps/api/.env
+          ENVIRONMENT=development
+          SUPABASE_URL=${API_URL}
+          SUPABASE_ANON_KEY=${ANON_KEY}
+          SUPABASE_SERVICE_ROLE_KEY=${SERVICE_ROLE_KEY}
+          DATABASE_URL=${DB_URL}
+          CORS_ORIGINS=http://127.0.0.1:3000
+          EOF
+
+      - name: Sync API dependencies and run integration tests
+        run: |
+          uv sync --frozen --directory apps/api
+          uv run --directory apps/api pytest -m integration
 
   db:
     needs: changes
@@ -278,6 +315,7 @@ jobs:
       - changes
       - web
       - api
+      - api-integration
       - db
       - contract-drift
       - secret-scan
@@ -291,6 +329,7 @@ jobs:
             "${{ needs.changes.result }}"
             "${{ needs.web.result }}"
             "${{ needs.api.result }}"
+            "${{ needs.api-integration.result }}"
             "${{ needs.db.result }}"
             "${{ needs.contract-drift.result }}"
             "${{ needs.secret-scan.result }}"

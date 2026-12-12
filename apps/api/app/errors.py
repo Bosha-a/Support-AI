@@ -54,6 +54,12 @@ ERROR_CODE_CATALOG: tuple[str, ...] = (
 
 INTERNAL_ERROR_MESSAGE = "Something went wrong. Please try again."
 
+AUTH_MESSAGES: dict[str, str] = {
+    AUTH_MISSING_TOKEN: "Sign in to continue.",
+    AUTH_INVALID_TOKEN: "Your session is not valid. Sign in again.",
+    AUTH_TOKEN_EXPIRED: "Your session has expired. Sign in again.",
+}
+
 
 class ApiError(Exception):
     """Structured API error rendered using ErrorEnvelope."""

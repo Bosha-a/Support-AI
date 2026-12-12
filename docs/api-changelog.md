@@ -40,3 +40,5 @@ CI enforces that any pull request modifying `packages/api-client/openapi.json` a
 - **changed**: wrong body types and unparseable form/multipart bodies now return `400 request.malformed` (previously `http.400` for form bodies); rejected CORS preflights now return the `ErrorEnvelope`.
 - **changed**: `ContentPatch.revert_caption` is optional in the generated client types (it already defaulted to `false`).
 - **added**: `putBrandKitLogo` helper in `@marketly/api-client` for multipart logo upload; `createApiClient` now requires an https `baseUrl` (http only for loopback hosts).
+- **added**: `HTTPBearer` security scheme is now declared on the 21 protected `/api/v1` operations (only `GET /api/v1/health` and `GET /api/v1/health/ready` remain public).
+- **changed**: `GET /api/v1/me` is now implemented (returns `MeOut` from verified JWT claims) and its `501` stub response is removed.

@@ -71,3 +71,13 @@ Marketly El Posts maintains three isolated environments (`development`, `staging
 
 1. Create separate Railway services (`marketly-api-staging`, `marketly-api-production`) with isolated environment variables.
 2. Bind Vercel Preview and Staging deployments to the staging Railway API and staging Supabase project; bind Vercel Production to production services.
+
+
+### 4. Hosted Auth Settings (Once Per Project)
+
+Configure the following in **Authentication** for both `marketly-supabase-staging` and `marketly-supabase-production`:
+
+1. Enable **Confirm email** (`enable_confirmations = true`) and set **Minimum password length** to `8`.
+2. Set **Site URL** and **Redirect URLs** to that environment's Vercel domain (`https://<domain>/**`).
+3. Paste both email templates from `supabase/templates/confirmation.html` and `supabase/templates/recovery.html` into the Auth email template editor.
+4. Verify that JWT signing keys are asymmetric (`ES256` or `RS256` in `GET <SUPABASE_URL>/auth/v1/.well-known/jwks.json`), and record the signing mode per environment in `docs/adr/0010-auth-signing-and-session.md`.

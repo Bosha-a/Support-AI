@@ -1251,6 +1251,12 @@
         "title": "RegenerateRequest",
         "type": "object"
       }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "scheme": "bearer",
+        "type": "http"
+      }
     }
   },
   "info": {
@@ -1356,6 +1362,11 @@
             "description": "Not implemented"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Brand Kits",
         "tags": [
           "brand-kits"
@@ -1446,6 +1457,11 @@
             "description": "Not implemented"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Create Brand Kit",
         "tags": [
           "brand-kits"
@@ -1523,6 +1539,11 @@
             "description": "Not implemented"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Delete Brand Kit",
         "tags": [
           "brand-kits"
@@ -1605,6 +1626,11 @@
             "description": "Not implemented"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Brand Kit",
         "tags": [
           "brand-kits"
@@ -1717,6 +1743,11 @@
             "description": "Not implemented"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Update Brand Kit",
         "tags": [
           "brand-kits"
@@ -1802,6 +1833,11 @@
             "description": "Not implemented"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Delete Brand Kit Logo",
         "tags": [
           "brand-kits"
@@ -1932,6 +1968,11 @@
             "description": "Not implemented"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Put Brand Kit Logo",
         "tags": [
           "brand-kits"
@@ -2136,6 +2177,11 @@
             "description": "Not implemented"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Content",
         "tags": [
           "content"
@@ -2213,6 +2259,11 @@
             "description": "Not implemented"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Delete Content Item",
         "tags": [
           "content"
@@ -2295,6 +2346,11 @@
             "description": "Not implemented"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Content Item",
         "tags": [
           "content"
@@ -2397,6 +2453,11 @@
             "description": "Not implemented"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Patch Content Item",
         "tags": [
           "content"
@@ -2542,6 +2603,11 @@
             "description": "Not implemented"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Regenerate Content",
         "tags": [
           "content"
@@ -2594,6 +2660,11 @@
             "description": "Not implemented"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Credentials",
         "tags": [
           "credentials"
@@ -2669,6 +2740,11 @@
             "description": "Not implemented"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Delete Credential",
         "tags": [
           "credentials"
@@ -2779,6 +2855,11 @@
             "description": "Upstream provider error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Put Credential",
         "tags": [
           "credentials"
@@ -2881,6 +2962,11 @@
             "description": "Upstream provider error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Verify Credential",
         "tags": [
           "credentials"
@@ -3016,6 +3102,11 @@
             "description": "Not implemented"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Create Generation",
         "tags": [
           "generations"
@@ -3100,6 +3191,11 @@
             "description": "Not implemented"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Generation",
         "tags": [
           "generations"
@@ -3194,6 +3290,11 @@
             "description": "Not implemented"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Cancel Generation",
         "tags": [
           "generations"
@@ -3318,18 +3419,13 @@
               }
             },
             "description": "Internal server error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Not implemented"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Me",
         "tags": [
           "me"
@@ -3382,6 +3478,11 @@
             "description": "Not implemented"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Models",
         "tags": [
           "models"

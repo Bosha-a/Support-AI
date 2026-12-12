@@ -26,7 +26,7 @@ def _make_settings() -> Settings:
 CATALOG: list[tuple[str, str, int, tuple[int, ...], bool, bool]] = [
     ("get", "/api/v1/health", 200, (), False, False),
     ("get", "/api/v1/health/ready", 200, (503,), True, False),
-    ("get", "/api/v1/me", 200, (401,), True, False),
+    ("get", "/api/v1/me", 200, (401,), False, False),
     ("get", "/api/v1/credentials", 200, (401,), True, False),
     ("put", "/api/v1/credentials/{provider}", 200, (401, 404, 422, 502), True, False),
     ("post", "/api/v1/credentials/{provider}/verify", 200, (401, 404, 409, 502), True, False),

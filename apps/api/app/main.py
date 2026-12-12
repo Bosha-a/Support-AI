@@ -2,16 +2,22 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI
+import httpx
+from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
 from starlette.datastructures import Headers
 from starlette.responses import Response
 
+from app.auth.deps import get_current_user
+from app.auth.jwt import JwksCache
 from app.config import Settings, get_settings
 from app.errors import REQUEST_MALFORMED, build_error_response, install_error_handlers
+from app.logging import install_redaction
 from app.middleware.request_id import RequestIdMiddleware, UnhandledErrorMiddleware
 from app.routers.brand_kits import router as brand_kits_router
 from app.routers.content import router as content_router
@@ -99,10 +105,27 @@ def _install_custom_openapi(app: FastAPI) -> None:
     app.openapi = custom_openapi  # type: ignore[method-assign]
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    http_client: httpx.AsyncClient | None = None,
+) -> FastAPI:
     """Create and configure the FastAPI application."""
+    install_redaction()
     resolved = settings if settings is not None else get_settings()
     is_prod = resolved.environment == "production"
+    jwks_url = f"{str(resolved.supabase_url).rstrip('/')}/auth/v1/.well-known/jwks.json"
+
+    @asynccontextmanager
+    async def lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
+        owns_client = http_client is None
+        client = http_client if http_client is not None else httpx.AsyncClient(timeout=5.0)
+        app_instance.state.jwks = JwksCache(client, jwks_url)
+        try:
+            yield
+        finally:
+            if owns_client:
+                await client.aclose()
 
     app = FastAPI(
         title="Marketly El Posts API",
@@ -111,6 +134,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
         openapi_url=None if is_prod else "/api/v1/openapi.json",
         swagger_ui_oauth2_redirect_url=None,
+        lifespan=lifespan,
     )
     app.state.settings = resolved
     install_error_handlers(app)
@@ -136,12 +160,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(RequestIdMiddleware)
 
     app.include_router(health_router)
-    app.include_router(me_router)
-    app.include_router(credentials_router)
-    app.include_router(models_router)
-    app.include_router(brand_kits_router)
-    app.include_router(generations_router)
-    app.include_router(content_router)
+
+    protected = APIRouter(dependencies=[Depends(get_current_user)])
+    protected.include_router(me_router)
+    protected.include_router(credentials_router)
+    protected.include_router(models_router)
+    protected.include_router(brand_kits_router)
+    protected.include_router(generations_router)
+    protected.include_router(content_router)
+    app.include_router(protected)
 
     _install_custom_openapi(app)
     return app

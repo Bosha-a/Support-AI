@@ -1,0 +1,30 @@
+import Link from "next/link";
+import { ResendConfirmationForm } from "../../(auth)/check-email/resend-form";
+
+export default async function AuthErrorPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ type?: string }>;
+}) {
+  const params = await searchParams;
+  const isRecovery = params.type === "recovery";
+
+  return (
+    <main style={{ maxWidth: "24rem" }}>
+      <h1>Link expired or already used</h1>
+      <p>This link has expired or was already used.</p>
+
+      {isRecovery ? (
+        <p>
+          <Link href="/forgot-password">Request a new password reset link</Link>
+        </p>
+      ) : (
+        <ResendConfirmationForm email="" />
+      )}
+
+      <p style={{ marginTop: "1rem" }}>
+        <Link href="/sign-in">Back to sign in</Link>
+      </p>
+    </main>
+  );
+}

@@ -1246,6 +1246,7 @@ def test_parse_caption_bad_json_raises_bad_response(): ...
 - Consumes: `fake-*` keys (Task 18) and the local Inbucket API (for the confirm link in AU-AC5).
 
 - [ ] **Step 1:** Write the journeys exactly as QA-R6 lists them:
+  - Feature 003 browser journey (deferred from feature 003, plan Complexity Tracking): sign up → confirm via email → sign in → reload → sign out → protected page redirects.
   - Journey 1 also covers AU-AC5 (sign up, confirm, reload, stay signed in) and BK-AC7.
   - Journey 4 uses the `fake-image-fails` key for OpenAI and a `fake-valid` Gemini key, and asserts the confirm dialog names Gemini before any POST.
   - `a11y.spec` runs `@axe-core/playwright` on every route and expects 0 serious or critical violations (FE-AC1).
