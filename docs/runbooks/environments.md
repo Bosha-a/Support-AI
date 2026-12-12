@@ -34,6 +34,7 @@ Marketly El Posts maintains three isolated environments (`development`, `staging
 - `SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `DATABASE_URL`
+- `DATABASE_SSL_ROOT_CERT` (PEM text of the Supabase project's root certificate, from Project Settings → Database → SSL; the API refuses a non-local `DATABASE_URL` without it, because provider keys travel over that connection)
 - `SUPABASE_JWT_SECRET`
 - `RAILWAY_TOKEN`
 - `VERCEL_TOKEN`
@@ -47,6 +48,7 @@ Marketly El Posts maintains three isolated environments (`development`, `staging
 - `SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `DATABASE_URL`
+- `DATABASE_SSL_ROOT_CERT` (PEM text of the Supabase project's root certificate, from Project Settings → Database → SSL; the API refuses a non-local `DATABASE_URL` without it, because provider keys travel over that connection)
 - `SUPABASE_JWT_SECRET`
 - `RAILWAY_TOKEN`
 - `VERCEL_TOKEN`

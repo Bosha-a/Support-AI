@@ -103,3 +103,54 @@ def test_check_config_prints_ok_with_environment(tmp_path: Path) -> None:
 
     assert proc.returncode == 0
     assert proc.stdout.strip() == "config ok (staging)"
+
+
+def test_verify_timeout_s_default_and_bounds() -> None:
+    """verify_timeout_s defaults to 8.0, accepts <= 10, and rejects <= 0 or > 10."""
+    base_kwargs: dict[str, object] = {
+        "_env_file": None,
+        "environment": "development",
+        "supabase_url": "http://127.0.0.1:54321",
+        "supabase_anon_key": "anon-key",
+        "supabase_service_role_key": "service-role-key",
+        "database_url": "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
+        "cors_origins": "http://localhost:3000",
+    }
+    default_cfg = Settings(**base_kwargs)  # type: ignore[arg-type]
+    assert default_cfg.verify_timeout_s == 8.0
+
+    upper_cfg = Settings(**base_kwargs, verify_timeout_s=10.0)  # type: ignore[arg-type]
+    assert upper_cfg.verify_timeout_s == 10.0
+
+    for bad_timeout in (0, -1.0, 10.5):
+        with pytest.raises(ValidationError, match="verify_timeout_s"):
+            Settings(**base_kwargs, verify_timeout_s=bad_timeout)  # type: ignore[arg-type]
+
+
+def _remote_db_settings(**extra: object) -> Settings:
+    return Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        environment="staging",
+        supabase_url="https://example.supabase.co",  # type: ignore[arg-type]
+        supabase_anon_key="anon-key",  # type: ignore[arg-type]
+        supabase_service_role_key="service-role-key",  # type: ignore[arg-type]
+        database_url="postgresql://user:pass@db.example.supabase.co:5432/postgres",  # type: ignore[arg-type]
+        cors_origins="https://app.marketly.example",  # type: ignore[arg-type]
+        **extra,  # type: ignore[arg-type]
+    )
+
+
+def test_remote_database_requires_ssl_root_cert() -> None:
+    """Provider keys cross this connection, so a remote database needs verified TLS."""
+    with pytest.raises(ValidationError, match="DATABASE_SSL_ROOT_CERT"):
+        _remote_db_settings()
+    with pytest.raises(ValidationError, match="DATABASE_SSL_ROOT_CERT"):
+        _remote_db_settings(database_ssl_root_cert="   ")
+
+
+def test_remote_database_with_root_cert_and_loopback_without_are_accepted() -> None:
+    settings = _remote_db_settings(database_ssl_root_cert="-----BEGIN CERTIFICATE-----...")
+    assert settings.database_requires_verified_tls() is True
+
+    local = Settings(_env_file=None, **{k.lower(): v for k, v in _base_env().items()})  # type: ignore[arg-type]
+    assert local.database_requires_verified_tls() is False

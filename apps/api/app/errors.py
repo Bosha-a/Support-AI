@@ -31,6 +31,16 @@ REQUEST_UNSUPPORTED_MEDIA_TYPE = "request.unsupported_media_type"
 VALIDATION_FAILED = "validation.failed"
 RATE_LIMITED_PER_MINUTE = "rate_limited.per_minute"
 RATE_LIMITED_CONCURRENT = "rate_limited.concurrent"
+CREDENTIALS_BAD_FORMAT = "credentials.bad_format"
+CREDENTIALS_MISSING = "credentials.missing"
+CREDENTIALS_INVALID = "credentials.invalid"
+CREDENTIALS_NOT_FOUND = "credentials.not_found"
+PROVIDER_INVALID_CREDENTIALS = "provider.invalid_credentials"
+PROVIDER_QUOTA_EXCEEDED = "provider.quota_exceeded"
+PROVIDER_TIMEOUT = "provider.timeout"
+PROVIDER_UNAVAILABLE = "provider.unavailable"
+PROVIDER_RATE_LIMITED = "provider.rate_limited"
+PROVIDER_BAD_RESPONSE = "provider.bad_response"
 INTERNAL_ERROR = "internal.error"
 NOT_IMPLEMENTED = "not_implemented"
 
@@ -48,6 +58,16 @@ ERROR_CODE_CATALOG: tuple[str, ...] = (
     VALIDATION_FAILED,
     RATE_LIMITED_PER_MINUTE,
     RATE_LIMITED_CONCURRENT,
+    CREDENTIALS_BAD_FORMAT,
+    CREDENTIALS_MISSING,
+    CREDENTIALS_INVALID,
+    CREDENTIALS_NOT_FOUND,
+    PROVIDER_INVALID_CREDENTIALS,
+    PROVIDER_QUOTA_EXCEEDED,
+    PROVIDER_TIMEOUT,
+    PROVIDER_UNAVAILABLE,
+    PROVIDER_RATE_LIMITED,
+    PROVIDER_BAD_RESPONSE,
     INTERNAL_ERROR,
     NOT_IMPLEMENTED,
 )
@@ -59,6 +79,20 @@ AUTH_MESSAGES: dict[str, str] = {
     AUTH_INVALID_TOKEN: "Your session is not valid. Sign in again.",
     AUTH_TOKEN_EXPIRED: "Your session has expired. Sign in again.",
 }
+
+CREDENTIALS_MESSAGES: dict[str, str] = {
+    CREDENTIALS_BAD_FORMAT: "That does not look like a valid API key for this provider.",
+    CREDENTIALS_MISSING: "Add a provider API key before continuing.",
+    CREDENTIALS_INVALID: "Your provider API key is invalid. Update it in API key settings.",
+    CREDENTIALS_NOT_FOUND: "Credentials not found.",
+}
+
+PROVIDER_VERIFY_UNREACHABLE_SAVE_MESSAGE = (
+    "Your key was saved, but we couldn't reach the provider. Try again."
+)
+PROVIDER_VERIFY_UNREACHABLE_RECHECK_MESSAGE = (
+    "We couldn't reach the provider to verify your key. Try again."
+)
 
 
 class ApiError(Exception):

@@ -42,3 +42,4 @@ CI enforces that any pull request modifying `packages/api-client/openapi.json` a
 - **added**: `putBrandKitLogo` helper in `@marketly/api-client` for multipart logo upload; `createApiClient` now requires an https `baseUrl` (http only for loopback hosts).
 - **added**: `HTTPBearer` security scheme is now declared on the 21 protected `/api/v1` operations (only `GET /api/v1/health` and `GET /api/v1/health/ready` remain public).
 - **changed**: `GET /api/v1/me` is now implemented (returns `MeOut` from verified JWT claims) and its `501` stub response is removed.
+- **changed**: credentials operations implemented (`GET /api/v1/credentials`, `PUT /api/v1/credentials/{provider}`, `POST /api/v1/credentials/{provider}/verify`, `DELETE /api/v1/credentials/{provider}`) and their `501` stub responses removed (all declared `404` ownership responses remain).

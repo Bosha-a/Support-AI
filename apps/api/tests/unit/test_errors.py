@@ -10,7 +10,17 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel, Field, SecretStr
 
 from app.config import Settings
-from app.errors import ERROR_CODE_CATALOG, NOT_IMPLEMENTED, ApiError
+from app.errors import (
+    CREDENTIALS_BAD_FORMAT,
+    CREDENTIALS_INVALID,
+    CREDENTIALS_MESSAGES,
+    CREDENTIALS_MISSING,
+    CREDENTIALS_NOT_FOUND,
+    ERROR_CODE_CATALOG,
+    NOT_IMPLEMENTED,
+    PROVIDER_VERIFY_UNREACHABLE_SAVE_MESSAGE,
+    ApiError,
+)
 from app.main import create_app
 from app.schemas.common import ErrorBody
 
@@ -161,6 +171,18 @@ def test_error_code_catalog_constants_match_schema_pattern() -> None:
     """Shared error-code constants pass ErrorBody validation and dotted format."""
     dotted_re = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$")
     rid = uuid4()
+    for expected_cred_code in (
+        CREDENTIALS_BAD_FORMAT,
+        CREDENTIALS_MISSING,
+        CREDENTIALS_INVALID,
+        CREDENTIALS_NOT_FOUND,
+    ):
+        assert expected_cred_code in ERROR_CODE_CATALOG
+        assert expected_cred_code in CREDENTIALS_MESSAGES
+    assert (
+        PROVIDER_VERIFY_UNREACHABLE_SAVE_MESSAGE
+        == "Your key was saved, but we couldn't reach the provider. Try again."
+    )
     for code in ERROR_CODE_CATALOG:
         body = ErrorBody(code=code, message="Example error.", request_id=rid)
         assert body.code == code

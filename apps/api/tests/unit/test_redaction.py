@@ -107,3 +107,135 @@ def test_uvicorn_access_records_keep_their_five_args_and_are_redacted_au_r11() -
     assert jwt_token not in line
     assert "[REDACTED]" in line
     assert "GET /api/v1/me?t=" in line
+
+
+@pytest.mark.anyio
+async def test_verification_failed_with_key_detail_logs_only_code_and_redacts_detail(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Edge case: exception detail containing registered key is redacted; service logs code."""
+    import contextvars
+    from datetime import UTC, datetime
+    from uuid import UUID, uuid4
+
+    from pydantic import SecretStr
+
+    from app.config import Settings
+    from app.errors import PROVIDER_BAD_RESPONSE, ApiError
+    from app.schemas.credentials import CredentialStatus, Provider
+    from app.services.credentials.service import CredentialsService
+    from app.services.credentials.verifier import VerificationFailed
+
+    secret = "custom-provider-key-" + "0123456789abcdef"
+
+    class _DetailedVerificationFailed(VerificationFailed):
+        def __init__(self, code: str, detail: str) -> None:
+            super().__init__(code)
+            self.detail = detail
+
+        def __str__(self) -> str:
+            return f"{self.code}: {self.detail}"
+
+    class _StubStore:
+        async def save(
+            self,
+            user_id: UUID,
+            provider: Provider,
+            key: SecretStr,
+            key_hint: str,
+        ) -> UUID:
+            _ = (user_id, provider, key, key_hint)
+            return uuid4()
+
+        async def read(self, user_id: UUID, provider: Provider) -> None:
+            _ = (user_id, provider)
+            return None
+
+        async def delete(self, user_id: UUID, provider: Provider) -> bool:
+            _ = (user_id, provider)
+            return False
+
+        async def set_status(
+            self,
+            user_id: UUID,
+            provider: Provider,
+            revision: UUID,
+            status: object,
+            error_code: str | None,
+            verified: bool,
+        ) -> None:
+            _ = (user_id, provider, revision, status, error_code, verified)
+
+        async def list(self, user_id: UUID) -> list[CredentialStatus]:
+            _ = user_id
+            return [
+                CredentialStatus(
+                    provider=Provider.OPENAI,
+                    configured=True,
+                    key_hint="…cdef",
+                    status="unverified",
+                    last_verified_at=datetime.now(UTC),
+                    last_error_code=None,
+                )
+            ]
+
+    class _ExplodingVerifier:
+        async def verify(self, provider: Provider, key: SecretStr) -> None:
+            _ = provider
+            raise _DetailedVerificationFailed(
+                PROVIDER_BAD_RESPONSE,
+                f"upstream rejected key={key.get_secret_value()}",
+            )
+
+    settings = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        environment="development",
+        supabase_url="http://127.0.0.1:54321",  # type: ignore[arg-type]
+        supabase_anon_key="anon-key",  # type: ignore[arg-type]
+        supabase_service_role_key="service-role-key",  # type: ignore[arg-type]
+        database_url="postgresql://postgres:postgres@127.0.0.1:54322/postgres",  # type: ignore[arg-type]
+        cors_origins=["http://localhost:3000"],
+        fake_providers=True,
+    )
+
+    def _check_log_filter() -> None:
+        register_secret(secret)
+        exc = _DetailedVerificationFailed(
+            PROVIDER_BAD_RESPONSE,
+            f"upstream rejected key={secret}",
+        )
+        record = logging.LogRecord(
+            name="test.verifier",
+            level=logging.ERROR,
+            pathname=__file__,
+            lineno=1,
+            msg="verification boom: %s",
+            args=(str(exc),),
+            exc_info=None,
+        )
+        assert RedactingFilter().filter(record) is True
+        assert secret not in str(record.msg)
+        assert "[REDACTED]" in str(record.msg)
+
+    contextvars.copy_context().run(_check_log_filter)
+
+    caplog.set_level(logging.WARNING)
+
+    async def _run_service() -> None:
+        service = CredentialsService(
+            settings,
+            store=_StubStore(),  # type: ignore[arg-type]
+            verifier=_ExplodingVerifier(),
+        )
+        with pytest.raises(ApiError) as exc_info:
+            await service.save(
+                uuid4(),
+                Provider.OPENAI,
+                SecretStr("fake-key-" + "0" * 16 + secret),
+            )
+        assert exc_info.value.code == PROVIDER_BAD_RESPONSE
+
+    await contextvars.copy_context().run(_run_service)
+    assert PROVIDER_BAD_RESPONSE in caplog.text
+    assert secret not in caplog.text
+    assert "upstream rejected" not in caplog.text
