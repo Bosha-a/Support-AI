@@ -53,7 +53,7 @@ def get_content_item(content_id: UUID) -> ContentItemOut:
 @router.patch(
     "/{content_id}",
     response_model=ContentItemOut,
-    responses=error_responses(401, 404, 422, 501),
+    responses=error_responses(400, 401, 404, 422, 501),
 )
 def patch_content_item(content_id: UUID, payload: ContentPatch) -> ContentItemOut:
     """Edit caption, revert caption, or toggle favorite on a content item."""
@@ -77,7 +77,7 @@ def delete_content_item(content_id: UUID) -> None:
     "/{content_id}/regenerate",
     status_code=202,
     response_model=GenerationOut,
-    responses=error_responses(401, 404, 409, 422, 429, 501),
+    responses=error_responses(400, 401, 404, 409, 422, 429, 501),
 )
 def regenerate_content(
     content_id: UUID,

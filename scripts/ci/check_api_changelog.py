@@ -15,10 +15,17 @@ CHANGELOG_PATH = "docs/api-changelog.md"
 
 def evaluate_changelog_requirement(changed_files: Sequence[str]) -> tuple[bool, str]:
     """Check whether a contract change is accompanied by an API changelog update."""
-    normalized = {path.replace("\\", "/").strip() for path in changed_files if path.strip()}
+    normalized: dict[str, str] = {}
+    for entry in changed_files:
+        if not entry.strip():
+            continue
+        status, _, path = entry.partition("\t")
+        if not path:  # plain path without a status: treat as modified
+            status, path = "M", entry
+        normalized[path.replace("\\", "/").strip()] = status.strip()[:1]
     if CONTRACT_PATH not in normalized:
         return True, "OpenAPI contract unchanged."
-    if CHANGELOG_PATH in normalized:
+    if normalized.get(CHANGELOG_PATH, "D") != "D":
         return True, "OpenAPI contract and API changelog both updated."
     return (
         False,
@@ -31,7 +38,7 @@ def list_changed_files(base_ref: str, repo_root: Path) -> list[str]:
     """Return paths changed between base_ref and HEAD."""
     git_bin = shutil.which("git") or "git"
     proc = subprocess.run(
-        [git_bin, "diff", "--name-only", f"{base_ref}...HEAD"],
+        [git_bin, "diff", "--name-status", "--no-renames", f"{base_ref}...HEAD"],
         cwd=repo_root,
         capture_output=True,
         text=True,
@@ -40,7 +47,7 @@ def list_changed_files(base_ref: str, repo_root: Path) -> list[str]:
     )
     if proc.returncode != 0:
         raise RuntimeError(proc.stderr.strip() or f"git diff failed against {base_ref}")
-    return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+    return [line.strip("\r\n") for line in proc.stdout.splitlines() if line.strip()]
 
 
 def main(argv: Sequence[str] | None = None) -> int:

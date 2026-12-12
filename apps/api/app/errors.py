@@ -156,7 +156,9 @@ async def _handle_validation_error(_request: Request, exc: Exception) -> JSONRes
     errors = exc.errors()
     for err in errors:
         err_type = err.get("type")
-        if err_type == "json_invalid" or (err_type == "model_type" and err.get("loc") == ("body",)):
+        if err_type == "json_invalid" or (
+            err_type in {"model_type", "model_attributes_type"} and err.get("loc") == ("body",)
+        ):
             return build_error_response(
                 status=400,
                 code=REQUEST_MALFORMED,
@@ -184,6 +186,10 @@ async def _handle_http_exception(_request: Request, exc: Exception) -> JSONRespo
     elif exc.status_code == 405:
         code = METHOD_NOT_ALLOWED
         message = "Method not allowed."
+    elif exc.status_code == 400:
+        # Starlette raises a bare 400 when it cannot parse a form/multipart body.
+        code = REQUEST_MALFORMED
+        message = "Request body is malformed."
     else:
         code = f"http.{exc.status_code}"
         detail = exc.detail

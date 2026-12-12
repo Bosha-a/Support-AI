@@ -20,7 +20,7 @@ def list_credentials() -> CredentialsOut:
 @router.put(
     "/{provider}",
     response_model=CredentialStatus,
-    responses=error_responses(401, 404, 422, 502, 501),
+    responses=error_responses(400, 401, 404, 422, 502, 501),
 )
 def put_credential(provider: Provider, payload: CredentialPut) -> CredentialStatus:
     """Store and verify a provider API key."""

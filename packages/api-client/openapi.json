@@ -1335,6 +1335,16 @@
             },
             "description": "Validation failed"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
           "501": {
             "content": {
               "application/json": {
@@ -1375,6 +1385,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Malformed request or invalid cursor"
+          },
           "401": {
             "content": {
               "application/json": {
@@ -1404,6 +1424,16 @@
               }
             },
             "description": "Validation failed"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error"
           },
           "501": {
             "content": {
@@ -1471,6 +1501,16 @@
               }
             },
             "description": "Validation failed"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error"
           },
           "501": {
             "content": {
@@ -1544,6 +1584,16 @@
             },
             "description": "Validation failed"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
           "501": {
             "content": {
               "application/json": {
@@ -1596,6 +1646,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Malformed request or invalid cursor"
+          },
           "401": {
             "content": {
               "application/json": {
@@ -1635,6 +1695,16 @@
               }
             },
             "description": "Validation failed"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error"
           },
           "501": {
             "content": {
@@ -1711,6 +1781,16 @@
             },
             "description": "Validation failed"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
           "501": {
             "content": {
               "application/json": {
@@ -1771,6 +1851,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Malformed request or invalid cursor"
+          },
           "401": {
             "content": {
               "application/json": {
@@ -1820,6 +1910,16 @@
               }
             },
             "description": "Validation failed"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error"
           },
           "501": {
             "content": {
@@ -2015,6 +2115,16 @@
             },
             "description": "Validation failed"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
           "501": {
             "content": {
               "application/json": {
@@ -2081,6 +2191,16 @@
               }
             },
             "description": "Validation failed"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error"
           },
           "501": {
             "content": {
@@ -2154,6 +2274,16 @@
             },
             "description": "Validation failed"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
           "501": {
             "content": {
               "application/json": {
@@ -2206,6 +2336,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Malformed request or invalid cursor"
+          },
           "401": {
             "content": {
               "application/json": {
@@ -2235,6 +2375,16 @@
               }
             },
             "description": "Validation failed"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error"
           },
           "501": {
             "content": {
@@ -2311,6 +2461,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Malformed request or invalid cursor"
+          },
           "401": {
             "content": {
               "application/json": {
@@ -2361,6 +2521,16 @@
             },
             "description": "Rate limit exceeded"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
           "501": {
             "content": {
               "application/json": {
@@ -2402,6 +2572,16 @@
               }
             },
             "description": "Authentication required or token invalid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error"
           },
           "501": {
             "content": {
@@ -2468,6 +2648,16 @@
             },
             "description": "Validation failed"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
           "501": {
             "content": {
               "application/json": {
@@ -2518,6 +2708,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Malformed request or invalid cursor"
+          },
           "401": {
             "content": {
               "application/json": {
@@ -2547,6 +2747,16 @@
               }
             },
             "description": "Validation failed"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error"
           },
           "501": {
             "content": {
@@ -2640,6 +2850,16 @@
             },
             "description": "Validation failed"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
           "501": {
             "content": {
               "application/json": {
@@ -2715,6 +2935,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Malformed request or invalid cursor"
+          },
           "401": {
             "content": {
               "application/json": {
@@ -2764,6 +2994,16 @@
               }
             },
             "description": "Rate limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error"
           },
           "501": {
             "content": {
@@ -2838,6 +3078,16 @@
               }
             },
             "description": "Validation failed"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error"
           },
           "501": {
             "content": {
@@ -2923,6 +3173,16 @@
             },
             "description": "Validation failed"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
           "501": {
             "content": {
               "application/json": {
@@ -2954,6 +3214,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error"
           }
         },
         "summary": "Get Health",
@@ -2976,6 +3246,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error"
           },
           "501": {
             "content": {
@@ -3029,6 +3309,16 @@
             },
             "description": "Authentication required or token invalid"
           },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
           "501": {
             "content": {
               "application/json": {
@@ -3070,6 +3360,16 @@
               }
             },
             "description": "Authentication required or token invalid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server error"
           },
           "501": {
             "content": {

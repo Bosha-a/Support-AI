@@ -20,7 +20,10 @@ CURSOR_MAX_LENGTH = 512
 
 def _to_utc(value: datetime) -> datetime:
     """Normalize a timezone-aware datetime to UTC."""
-    return value.astimezone(UTC)
+    try:
+        return value.astimezone(UTC)
+    except OverflowError as exc:
+        raise ValueError("Datetime is out of the supported range.") from exc
 
 
 UtcDateTime = Annotated[AwareDatetime, AfterValidator(_to_utc)]
@@ -90,10 +93,9 @@ def decode_cursor(value: str) -> tuple[datetime, UUID]:
         if parsed_ts.tzinfo is None or parsed_ts.utcoffset() is None:
             raise _invalid()
         parsed_id = UUID(raw_id)
-    except ValueError as exc:
+        return parsed_ts.astimezone(UTC), parsed_id
+    except (ValueError, OverflowError) as exc:
         raise _invalid() from exc
-
-    return parsed_ts.astimezone(UTC), parsed_id
 
 
 class PageParams:

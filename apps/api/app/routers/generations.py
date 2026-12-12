@@ -22,7 +22,7 @@ router = APIRouter(prefix="/api/v1/generations", tags=["generations"])
     "",
     status_code=202,
     response_model=GenerationOut,
-    responses=error_responses(401, 404, 409, 422, 429, 501),
+    responses=error_responses(400, 401, 404, 409, 422, 429, 501),
 )
 def create_generation(
     payload: GenerationCreate,

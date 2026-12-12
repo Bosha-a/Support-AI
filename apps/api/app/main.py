@@ -7,9 +7,11 @@ from typing import Any
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
+from starlette.datastructures import Headers
+from starlette.responses import Response
 
 from app.config import Settings, get_settings
-from app.errors import install_error_handlers
+from app.errors import REQUEST_MALFORMED, build_error_response, install_error_handlers
 from app.middleware.request_id import RequestIdMiddleware, UnhandledErrorMiddleware
 from app.routers.brand_kits import router as brand_kits_router
 from app.routers.content import router as content_router
@@ -19,6 +21,26 @@ from app.routers.health import router as health_router
 from app.routers.me import router as me_router
 from app.routers.models import router as models_router
 from app.schemas.common import ErrorEnvelope
+
+
+class EnvelopeCORSMiddleware(CORSMiddleware):
+    """CORSMiddleware whose rejected preflights use the shared ErrorEnvelope."""
+
+    def preflight_response(self, request_headers: Headers) -> Response:
+        response = super().preflight_response(request_headers)
+        if response.status_code < 400:
+            return response
+        cors_headers = {
+            k: v
+            for k, v in response.headers.items()
+            if k.lower() not in {"content-length", "content-type"}
+        }
+        return build_error_response(
+            status=response.status_code,
+            code=REQUEST_MALFORMED,
+            message="CORS preflight request was rejected.",
+            headers=cors_headers,
+        )
 
 
 def _install_custom_openapi(app: FastAPI) -> None:
@@ -45,13 +67,20 @@ def _install_custom_openapi(app: FastAPI) -> None:
                 schemas.setdefault(name, definition)
             schemas["ErrorEnvelope"] = envelope_schema
 
+        internal_error_response = {
+            "description": "Internal server error",
+            "content": {
+                "application/json": {"schema": {"$ref": "#/components/schemas/ErrorEnvelope"}}
+            },
+        }
         for path_item in schema.get("paths", {}).values():
             if not isinstance(path_item, dict):
                 continue
             for operation in path_item.values():
                 if not isinstance(operation, dict):
                     continue
-                responses = operation.get("responses", {})
+                responses = operation.setdefault("responses", {})
+                responses.setdefault("500", internal_error_response)
                 if "422" in responses:
                     responses["422"] = {
                         "description": "Validation failed",
@@ -81,6 +110,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url=None if is_prod else "/api/v1/docs",
         redoc_url=None,
         openapi_url=None if is_prod else "/api/v1/openapi.json",
+        swagger_ui_oauth2_redirect_url=None,
     )
     app.state.settings = resolved
     install_error_handlers(app)
@@ -89,7 +119,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # RequestIdMiddleware -> CORSMiddleware -> UnhandledErrorMiddleware -> routes.
     app.add_middleware(UnhandledErrorMiddleware)
     app.add_middleware(
-        CORSMiddleware,
+        EnvelopeCORSMiddleware,
         allow_origins=resolved.cors_origins,
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],

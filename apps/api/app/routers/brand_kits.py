@@ -39,7 +39,7 @@ def list_brand_kits(params: Annotated[PageParams, Depends()]) -> Page[BrandKitOu
     "",
     status_code=201,
     response_model=BrandKitOut,
-    responses=error_responses(401, 409, 422, 501),
+    responses=error_responses(400, 401, 409, 422, 501),
 )
 def create_brand_kit(payload: BrandKitCreate) -> BrandKitOut:
     """Create a new Brand Kit."""
@@ -61,7 +61,7 @@ def get_brand_kit(brand_kit_id: UUID) -> BrandKitOut:
 @router.patch(
     "/{brand_kit_id}",
     response_model=BrandKitOut,
-    responses=error_responses(401, 404, 409, 422, 501),
+    responses=error_responses(400, 401, 404, 409, 422, 501),
 )
 def update_brand_kit(brand_kit_id: UUID, payload: BrandKitUpdate) -> BrandKitOut:
     """Update a Brand Kit."""
@@ -84,7 +84,7 @@ def delete_brand_kit(brand_kit_id: UUID) -> None:
 @router.put(
     "/{brand_kit_id}/logos/{logo_kind}",
     response_model=LogoOut,
-    responses=error_responses(401, 404, 413, 415, 422, 501),
+    responses=error_responses(400, 401, 404, 413, 415, 422, 501),
 )
 def put_brand_kit_logo(
     brand_kit_id: UUID,
