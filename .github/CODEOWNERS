@@ -15,3 +15,4 @@
 /packages/*/package.json @Bosha-a
 /apps/api/pyproject.toml @Bosha-a
 /scripts/ci/pyproject.toml @Bosha-a
+/scripts/ci/owner_signoff.py @Bosha-a

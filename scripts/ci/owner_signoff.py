@@ -7,6 +7,7 @@ import os
 import re
 import sys
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Literal, Protocol
 
@@ -18,6 +19,8 @@ MAX_STATUS_DESC = 140
 # GitHub's "list pull request files" endpoint returns at most 3000 files. A pull request at
 # that limit may hide protected files, so it cannot be verified and fails closed.
 MAX_LISTED_PR_FILES = 3000
+# Statuses this workflow posts come from the Actions token. Only those anchor a revision.
+STATUS_CREATOR = "github-actions[bot]"
 
 
 class TooManyFilesError(RuntimeError):
@@ -106,6 +109,8 @@ class SignoffClient(Protocol):
 
     def remove_pr_label(self, pr_number: int, label: str) -> None: ...
 
+    def list_commit_statuses(self, sha: str) -> list[dict[str, object]]: ...
+
     def post_commit_status(
         self,
         sha: str,
@@ -176,6 +181,9 @@ class GitHubRestSignoffClient:
         if resp.status_code not in {200, 204, 404}:
             resp.raise_for_status()
 
+    def list_commit_statuses(self, sha: str) -> list[dict[str, object]]:
+        return self._get_paginated(f"/repos/{self.repo}/commits/{sha}/statuses")
+
     def post_commit_status(
         self,
         sha: str,
@@ -210,6 +218,33 @@ def _latest_signoff_label_event(
         created_at = str(event.get("created_at") or "")
         latest = (actor, created_at)
     return latest
+
+
+def _parse_time(value: str) -> datetime | None:
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def _revision_first_seen(statuses: list[dict[str, object]]) -> datetime | None:
+    """Return when this workflow first posted a status on the revision.
+
+    The server sets status timestamps, so unlike commit dates the author cannot choose them.
+    The earliest one marks the moment the gate first saw this head SHA.
+    """
+    earliest: datetime | None = None
+    for status in statuses:
+        if status.get("context") != STATUS_CONTEXT:
+            continue
+        creator = status.get("creator")
+        login = str(creator.get("login") or "") if isinstance(creator, dict) else ""
+        if login != STATUS_CREATOR:
+            continue
+        created = _parse_time(str(status.get("created_at") or ""))
+        if created is not None and (earliest is None or created < earliest):
+            earliest = created
+    return earliest
 
 
 def evaluate_owner_signoff(
@@ -300,6 +335,26 @@ def evaluate_owner_signoff(
         return decision
 
     actor, signed_at = latest
+    # Bind the approval to this revision: the owner's label must postdate the first status the
+    # gate posted on head_sha. A label left over from an earlier revision (removal failed or the
+    # synchronize run was cancelled) is older than that anchor and does not count.
+    first_seen = _revision_first_seen(client.list_commit_statuses(head_sha))
+    signed_time = _parse_time(signed_at)
+    if first_seen is None or signed_time is None or signed_time <= first_seen:
+        decision = SignoffDecision(
+            state="failure",
+            description=(
+                "Sign-off predates this commit; owner must remove and re-apply `owner-signoff`."
+            ),
+        )
+        client.post_commit_status(
+            head_sha,
+            state=decision.state,
+            context=STATUS_CONTEXT,
+            description=decision.description,
+        )
+        return decision
+
     decision = SignoffDecision(
         state="success",
         description=_truncate_description(f"Signed off by @{actor} at {signed_at}."),

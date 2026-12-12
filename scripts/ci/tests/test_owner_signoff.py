@@ -21,6 +21,7 @@ class FakeGitHubClient(SignoffClient):
     posted_statuses: list[tuple[str, str, str, str]] = field(default_factory=list)
     remove_should_fail: bool = False
     too_many_files: bool = False
+    statuses: list[dict[str, object]] = field(default_factory=list)
 
     def list_pr_files(self, pr_number: int) -> list[str]:
         if self.too_many_files:
@@ -40,6 +41,9 @@ class FakeGitHubClient(SignoffClient):
         if label in self.labels:
             self.labels.remove(label)
 
+    def list_commit_statuses(self, sha: str) -> list[dict[str, object]]:
+        return list(self.statuses)
+
     def post_commit_status(
         self,
         sha: str,
@@ -57,6 +61,10 @@ PROTECTED = [
     "apps/api/pyproject.toml",
 ]
 OWNERS = {"alice-owner"}
+
+
+def _gate_status(created_at: str, login: str = "github-actions[bot]") -> dict[str, object]:
+    return {"context": "owner-signoff", "creator": {"login": login}, "created_at": created_at}
 
 
 def test_no_protected_path_passes_immediately() -> None:
@@ -175,6 +183,7 @@ def test_valid_owner_label_on_current_head_passes() -> None:
                 "created_at": "2026-12-11T10:05:00Z",
             }
         ],
+        statuses=[_gate_status("2026-12-11T10:01:00Z")],
     )
 
     decision = evaluate_owner_signoff(
@@ -197,6 +206,75 @@ def test_valid_owner_label_on_current_head_passes() -> None:
             "Signed off by @alice-owner at 2026-12-11T10:05:00Z.",
         )
     ]
+
+
+def _owner_label(created_at: str) -> dict[str, object]:
+    return {
+        "event": "labeled",
+        "label": {"name": "owner-signoff"},
+        "actor": {"login": "alice-owner"},
+        "created_at": created_at,
+    }
+
+
+def test_stale_label_from_earlier_revision_fails() -> None:
+    # Synchronize run failed to remove the label; a later event must not accept it.
+    client = FakeGitHubClient(
+        changed_files=["apps/api/pyproject.toml"],
+        labels=["owner-signoff"],
+        timeline_events=[_owner_label("2026-12-11T10:00:00Z")],
+        statuses=[_gate_status("2026-12-11T11:00:00Z")],
+    )
+    decision = evaluate_owner_signoff(
+        client=client,
+        pr_number=12,
+        head_sha="newsha",
+        event_action="unlabeled",
+        protected_globs=PROTECTED,
+        owners=OWNERS,
+    )
+    assert decision.state == "failure"
+    assert "predates" in decision.description
+    assert client.posted_statuses[-1][:2] == ("newsha", "failure")
+
+
+def test_revision_never_seen_by_gate_fails_closed() -> None:
+    # Synchronize run was cancelled before posting anything on the new head.
+    client = FakeGitHubClient(
+        changed_files=["apps/api/pyproject.toml"],
+        labels=["owner-signoff"],
+        timeline_events=[_owner_label("2026-12-11T10:00:00Z")],
+    )
+    decision = evaluate_owner_signoff(
+        client=client,
+        pr_number=12,
+        head_sha="newsha",
+        event_action="labeled",
+        protected_globs=PROTECTED,
+        owners=OWNERS,
+    )
+    assert decision.state == "failure"
+
+
+def test_anchor_ignores_statuses_from_other_creators() -> None:
+    client = FakeGitHubClient(
+        changed_files=["apps/api/pyproject.toml"],
+        labels=["owner-signoff"],
+        timeline_events=[_owner_label("2026-12-11T10:05:00Z")],
+        statuses=[
+            _gate_status("2026-12-11T09:00:00Z", login="someone-else"),
+            _gate_status("2026-12-11T10:30:00Z"),
+        ],
+    )
+    decision = evaluate_owner_signoff(
+        client=client,
+        pr_number=12,
+        head_sha="newsha",
+        event_action="labeled",
+        protected_globs=PROTECTED,
+        owners=OWNERS,
+    )
+    assert decision.state == "failure"
 
 
 def test_too_many_files_fails_closed() -> None:

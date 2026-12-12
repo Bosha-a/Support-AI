@@ -138,7 +138,7 @@ function Save-FeatureJson {
         try {
             $raw = [System.IO.File]::ReadAllText($fjPath, [System.Text.Encoding]::UTF8)
             $cfg = $raw | ConvertFrom-Json
-            if ($cfg.feature_directory -eq $FeatureDirectory) {
+            if ([string]::Equals([string]$cfg.feature_directory, $FeatureDirectory, $cmp)) {
                 return
             }
         } catch {
