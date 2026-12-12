@@ -15,6 +15,7 @@ const authMock = {
   signInWithPassword: vi.fn(),
   signOut: vi.fn(),
   resend: vi.fn(),
+  getClaims: vi.fn(),
 };
 
 vi.mock("next/navigation", () => ({
@@ -168,9 +169,20 @@ describe("auth server actions", () => {
   it("tells the user when sign-out fails instead of showing the signed-out page", async () => {
     const { signOut } = await import("./actions");
     authMock.signOut.mockResolvedValueOnce({ error: { code: "unexpected_failure" } });
+    authMock.getClaims.mockResolvedValueOnce({ data: { claims: { sub: "u1" } } });
 
     await expect(signOut()).rejects.toMatchObject({
       location: "/?message=Sign-out%20failed.%20Try%20again.",
+    });
+  });
+
+  it("sends the revocation warning to a public page when the local session is already gone", async () => {
+    const { signOut } = await import("./actions");
+    authMock.signOut.mockResolvedValueOnce({ error: { code: "unexpected_failure" } });
+    authMock.getClaims.mockResolvedValueOnce({ data: null });
+
+    await expect(signOut()).rejects.toMatchObject({
+      location: expect.stringMatching(/^\/sign-in\?message=/),
     });
   });
 });

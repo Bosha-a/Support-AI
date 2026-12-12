@@ -91,6 +91,15 @@ class Settings(BaseSettings):
             raise ValueError("must be a valid http(s) URL")
         return value
 
+    @field_validator("supabase_url", mode="after")
+    @classmethod
+    def _validate_supabase_url_transport(cls, value: AnyHttpUrl) -> AnyHttpUrl:
+        # The JWKS endpoint is the root of trust for bearer identity: plain HTTP is only
+        # acceptable for the local loopback stack.
+        if value.scheme != "https" and value.host not in {"localhost", "127.0.0.1", "[::1]", "::1"}:
+            raise ValueError("must use https unless the host is localhost or 127.0.0.1")
+        return value
+
     @model_validator(mode="after")
     def _validate_cross_field_rules(self) -> Settings:
         if self.environment == "production" and self.fake_providers:

@@ -1,12 +1,22 @@
 import { safeNext } from "@/lib/auth/safe-next";
 import { SignInForm } from "./sign-in-form";
 
+// Only these fixed strings are ever shown, so the query string cannot inject text.
+const NOTICES = new Set(["Signed out here, but the server session may still be active."]);
+
 export default async function SignInPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; message?: string }>;
 }) {
   const params = await searchParams;
   const next = safeNext(typeof params.next === "string" ? params.next : null);
-  return <SignInForm next={next} />;
+  const notice =
+    params.message && NOTICES.has(params.message) ? params.message : null;
+  return (
+    <>
+      {notice && <p role="status">{notice}</p>}
+      <SignInForm next={next} />
+    </>
+  );
 }

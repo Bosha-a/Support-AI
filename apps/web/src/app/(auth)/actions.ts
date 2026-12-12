@@ -138,6 +138,12 @@ export async function signOut(): Promise<never> {
     // supabase-js keeps the session cookies when the sign-out call fails, so the
     // user is still signed in. Say so instead of showing the signed-out page.
     console.warn("signOut error code:", error.code ?? "unknown");
+    // When the local session is already gone, "/" would bounce to sign-in and drop the
+    // notice, so send the warning to a public page instead.
+    const { data } = await supabase.auth.getClaims();
+    if (!data?.claims) {
+      redirect("/sign-in?message=Signed%20out%20here%2C%20but%20the%20server%20session%20may%20still%20be%20active.");
+    }
     redirect("/?message=Sign-out%20failed.%20Try%20again.");
   }
   redirect("/sign-in");

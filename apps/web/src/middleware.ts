@@ -25,6 +25,11 @@ export async function middleware(request: NextRequest) {
     for (const cookie of response.cookies.getAll()) {
       redirect.cookies.set(cookie);
     }
+    // ...and its no-store cache headers, so a CDN never caches the cookie-clearing redirect.
+    for (const name of ["Cache-Control", "Expires", "Pragma"]) {
+      const value = response.headers.get(name);
+      if (value) redirect.headers.set(name, value);
+    }
     return redirect;
   }
 
