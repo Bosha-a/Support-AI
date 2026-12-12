@@ -1,0 +1,36 @@
+name: Verify Repository Settings
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-settings:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      # The built-in GITHUB_TOKEN cannot read rulesets in detail, secret names or Actions
+      # permission settings. REPO_SETTINGS_TOKEN is a fine-grained, read-only token for this
+      # repository (see docs/runbooks/branch-protection.md). Unreadable settings fail the run.
+      - name: Verify rulesets, security settings, secrets, and environments
+        env:
+          REPO_SETTINGS_TOKEN: ${{ secrets.REPO_SETTINGS_TOKEN }}
+        run: |
+          if [[ -z "$REPO_SETTINGS_TOKEN" ]]; then
+            echo "REPO_SETTINGS_TOKEN secret is not set; cannot verify repository settings." >&2
+            exit 1
+          fi
+          uv sync --frozen --project scripts/ci
+          uv run --project scripts/ci python scripts/ci/verify_repo_settings.py --repo "${{ github.repository }}"

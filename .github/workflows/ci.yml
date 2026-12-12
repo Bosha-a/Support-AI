@@ -1,0 +1,298 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # Cancel superseded pull request runs only; every commit on main keeps its own result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      web: ${{ steps.filter.outputs.web }}
+      api: ${{ steps.filter.outputs.api }}
+      db: ${{ steps.filter.outputs.db }}
+      contract: ${{ steps.filter.outputs.contract }}
+      scripts: ${{ steps.filter.outputs.scripts }}
+      deps: ${{ steps.filter.outputs.deps }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Detect changed paths
+        id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            web:
+              - 'apps/web/**'
+              - 'packages/**'
+            api:
+              - 'apps/api/**'
+            db:
+              - 'supabase/**'
+            contract:
+              - 'apps/api/**'
+              - 'packages/api-client/**'
+            scripts:
+              - 'scripts/ci/**'
+            deps:
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'apps/*/package.json'
+              - 'packages/*/package.json'
+              - 'apps/api/pyproject.toml'
+              - 'apps/api/uv.lock'
+              - 'scripts/ci/pyproject.toml'
+              - 'scripts/ci/uv.lock'
+
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint web app
+        run: pnpm --filter web lint
+
+      - name: Typecheck web app
+        run: pnpm --filter web typecheck
+
+      - name: Run web unit tests
+        run: pnpm --filter web test
+
+      - name: Run public env guard
+        run: |
+          pnpm --filter web check:env
+          node --test apps/web/scripts/check-public-env.test.mjs
+
+      # Builds the web app on its own (FR-002). Placeholder public values only: the build
+      # validates their format; no real endpoint or key is needed or used.
+      - name: Build web app
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-build-placeholder
+          NEXT_PUBLIC_API_URL: http://127.0.0.1:8000
+        run: pnpm --filter web build
+
+  api:
+    needs: changes
+    if: needs.changes.outputs.api == 'true' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Sync API dependencies
+        run: uv sync --frozen --directory apps/api
+
+      - name: Ruff lint and format check
+        run: |
+          uv run --directory apps/api ruff check .
+          uv run --directory apps/api ruff format --check .
+
+      - name: Mypy strict typecheck
+        run: uv run --directory apps/api mypy --strict app
+
+      - name: Run API unit tests
+        run: uv run --directory apps/api pytest -m "not live"
+
+  db:
+    needs: changes
+    if: needs.changes.outputs.db == 'true' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: "3.6.0"
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Sync CI script dependencies
+        run: uv sync --frozen --project scripts/ci
+
+      - name: Start Supabase, reset DB, run pgTAP tests, and verify RLS
+        run: |
+          supabase start
+          supabase db reset
+          supabase test db
+          DB_URL=$(supabase status -o env | awk -F= '/^DB_URL=/{gsub(/"/, "", $2); print $2}')
+          DATABASE_URL="$DB_URL" uv run --project scripts/ci python scripts/ci/check_rls.py
+
+  contract-drift:
+    needs: changes
+    if: needs.changes.outputs.contract == 'true' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: "pnpm"
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          pnpm install --frozen-lockfile
+          uv sync --frozen --directory apps/api
+          uv sync --frozen --project scripts/ci
+
+      - name: Check OpenAPI contract drift
+        run: uv run --project scripts/ci python scripts/ci/check_openapi_drift.py
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Run gitleaks secret scan
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  ci-scripts:
+    needs: changes
+    if: needs.changes.outputs.scripts == 'true' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Sync and test CI scripts
+        run: |
+          uv sync --frozen --project scripts/ci
+          uv run --project scripts/ci pytest scripts/ci/tests
+
+  dependency-audit:
+    needs: changes
+    if: needs.changes.outputs.deps == 'true' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Dependency review for pull request diff
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          # No pnpm cache: this job never installs (pnpm audit reads the lockfile), so the
+          # store path does not exist and setup-node's cache save would fail the job.
+          package-manager-cache: false
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Run full dependency audit gate
+        run: |
+          uv sync --frozen --project scripts/ci
+          pnpm audit --json > /tmp/pnpm-audit.json || true
+          uv export --frozen --directory apps/api --format requirements-txt --no-hashes -o /tmp/api-reqs.txt
+          uv export --frozen --project scripts/ci --format requirements-txt --no-hashes -o /tmp/ci-reqs.txt
+          uv run --project scripts/ci pip-audit -r /tmp/api-reqs.txt -f json -o /tmp/pip-audit-api.json || true
+          uv run --project scripts/ci pip-audit -r /tmp/ci-reqs.txt -f json -o /tmp/pip-audit-ci.json || true
+          uv run --project scripts/ci python scripts/ci/audit_gate.py \
+            --pnpm-audit /tmp/pnpm-audit.json \
+            --pip-audit /tmp/pip-audit-api.json /tmp/pip-audit-ci.json
+
+  ci-ok:
+    if: always()
+    needs:
+      - changes
+      - web
+      - api
+      - db
+      - contract-drift
+      - secret-scan
+      - ci-scripts
+      - dependency-audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify all CI jobs succeeded or skipped cleanly
+        run: |
+          results=(
+            "${{ needs.changes.result }}"
+            "${{ needs.web.result }}"
+            "${{ needs.api.result }}"
+            "${{ needs.db.result }}"
+            "${{ needs.contract-drift.result }}"
+            "${{ needs.secret-scan.result }}"
+            "${{ needs.ci-scripts.result }}"
+            "${{ needs.dependency-audit.result }}"
+          )
+          for r in "${results[@]}"; do
+            if [[ "$r" != "success" && "$r" != "skipped" ]]; then
+              echo "Required CI check failed or was cancelled (result=$r)."
+              exit 1
+            fi
+          done
+          echo "All required CI checks passed or skipped cleanly."

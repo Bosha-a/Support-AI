@@ -1,0 +1,45 @@
+name: Owner Sign-Off
+
+on:
+  pull_request_target:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - labeled
+      - unlabeled
+
+permissions:
+  contents: read
+  pull-requests: write
+  statuses: write
+
+concurrency:
+  group: owner-signoff-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  owner-signoff:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout base branch only (never PR code)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Sync CI scripts
+        run: uv sync --frozen --project scripts/ci
+
+      - name: Evaluate owner sign-off and post commit status
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          uv run --project scripts/ci python scripts/ci/owner_signoff.py \
+            --repo "${{ github.repository }}" \
+            --pr "${{ github.event.pull_request.number }}" \
+            --head-sha "${{ github.event.pull_request.head.sha }}" \
+            --action "${{ github.event.action }}"

@@ -1,0 +1,18 @@
+# Automatic review requests mirroring .github/owner-protected-paths.txt.
+# Enforcement is performed by .github/workflows/owner-signoff.yml, not CODEOWNERS.
+
+/apps/api/app/auth/** @Bosha-a
+/apps/api/app/security/** @Bosha-a
+/apps/api/app/services/credentials/** @Bosha-a
+/apps/api/app/logging.py @Bosha-a
+/supabase/migrations/** @Bosha-a
+/supabase/tests/** @Bosha-a
+/.specify/memory/constitution.md @Bosha-a
+/docs/constitution.md @Bosha-a
+/.github/** @Bosha-a
+/package.json @Bosha-a
+/apps/*/package.json @Bosha-a
+/packages/*/package.json @Bosha-a
+/apps/api/pyproject.toml @Bosha-a
+/scripts/ci/pyproject.toml @Bosha-a
+/scripts/ci/owner_signoff.py @Bosha-a

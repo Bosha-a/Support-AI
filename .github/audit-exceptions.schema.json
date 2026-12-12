@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.marketly.invalid/audit-exceptions.json",
+  "title": "Dependency audit exceptions (.github/audit-exceptions.yml)",
+  "description": "Time-limited exceptions for known high/critical advisories with no available fix (FR-012). Expired entries fail the audit.",
+  "type": "object",
+  "required": ["exceptions"],
+  "additionalProperties": false,
+  "properties": {
+    "exceptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "package", "ecosystem", "reason", "mitigation", "added", "expires", "added_by"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^(GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}|CVE-\\d{4}-\\d{4,})$" },
+          "package": { "type": "string", "minLength": 1 },
+          "ecosystem": { "enum": ["npm", "pip"] },
+          "reason": { "type": "string", "minLength": 20 },
+          "mitigation": { "type": "string", "minLength": 10 },
+          "added": { "type": "string", "format": "date" },
+          "expires": { "type": "string", "format": "date", "description": "At most 90 days after 'added' (checked by audit_gate.py)." },
+          "added_by": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,39}$", "description": "GitHub handle listed in .github/owners.txt." }
+        }
+      }
+    }
+  }
+}

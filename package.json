@@ -1,0 +1,24 @@
+{
+  "name": "marketly-el-posts",
+  "private": true,
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "dev:check": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev/check-prereqs.ps1",
+    "dev:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev/setup.ps1",
+    "dev:start": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev/start.ps1",
+    "dev:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev/stop.ps1",
+    "dev:reset-db": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev/reset-db.ps1"
+  },
+  "devDependencies": {
+    "supabase": "3.6.0"
+  },
+  "pnpm": {
+    "overrides": {
+      "glob@>=10 <10.5.0": "10.5.0",
+      "postcss@<8.5.18": "8.5.35"
+    }
+  }
+}

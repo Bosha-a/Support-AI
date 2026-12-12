@@ -1,0 +1,2 @@
+# Time-limited high/critical dependency audit exceptions (validated against .github/audit-exceptions.schema.json).
+exceptions: []
