@@ -164,6 +164,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Enable Corepack
         run: corepack enable
@@ -188,6 +190,12 @@ jobs:
 
       - name: Check OpenAPI contract drift
         run: uv run --project scripts/ci python scripts/ci/check_openapi_drift.py
+
+      - name: Check API changelog updated on contract change
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: uv run --project scripts/ci python scripts/ci/check_api_changelog.py --base "origin/$BASE_REF"
 
   secret-scan:
     runs-on: ubuntu-latest

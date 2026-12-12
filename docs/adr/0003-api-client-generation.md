@@ -24,3 +24,10 @@ The `contract-drift` CI job re-exports `openapi.json`, runs `pnpm --filter @mark
 
 - **Deferring drift checks until feature 002**: leaves MR-AC5 untestable in feature `001`.
 - **orval or openapi-generator**: generates heavier runtime client code, increasing noise in diffs and complicating drift detection.
+
+## Amendment (2026-12-12)
+
+- **Feature**: `002-api-contract-conventions` (Research R14)
+- **Additions**:
+  - Adopt **`openapi-fetch` `0.17.0`** (pinned in `packages/api-client/package.json`) to implement `createApiClient(baseUrl, getAccessToken)` in `packages/api-client/src/index.ts`, adding `Authorization: Bearer` headers and per-request `X-Request-ID` UUIDs on top of the generated `schema.d.ts` types.
+  - Adopt **`python-multipart` `0.0.34`** (pinned in `apps/api/pyproject.toml`), FastAPI's required runtime dependency for parsing `multipart/form-data` requests (used by `PUT /api/v1/brand-kits/{brand_kit_id}/logos/{logo_kind}`).
