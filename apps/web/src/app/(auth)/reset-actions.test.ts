@@ -70,7 +70,7 @@ describe("password reset server actions", () => {
     const { updatePassword } = await import("./actions");
     authMock.getClaims.mockResolvedValueOnce({ data: { claims: { sub: "user-1" } } });
 
-    const res = await updatePassword({}, makeFormData({ password: "short" }));
+    const res = await updatePassword({}, makeFormData({ password: "short", subject: "user-1" }));
     expect(res.fieldErrors?.password).toBe("Password must be at least 8 characters");
     expect(authMock.updateUser).not.toHaveBeenCalled();
   });
@@ -81,7 +81,7 @@ describe("password reset server actions", () => {
     authMock.updateUser.mockResolvedValueOnce({ error: null });
 
     await expect(
-      updatePassword({}, makeFormData({ password: "NewValidPassword1!" })),
+      updatePassword({}, makeFormData({ password: "NewValidPassword1!", subject: "user-1" })),
     ).rejects.toMatchObject({
       location: "/?message=Your%20password%20was%20updated.",
     });
@@ -97,6 +97,18 @@ describe("password reset server actions", () => {
     ).rejects.toMatchObject({
       location: "/forgot-password",
     });
+    expect(authMock.updateUser).not.toHaveBeenCalled();
+  });
+
+  it("refuses to update when the session was replaced since the reset form was opened", async () => {
+    const { updatePassword } = await import("./actions");
+    authMock.getClaims.mockResolvedValueOnce({ data: { claims: { sub: "user-b" } } });
+
+    const res = await updatePassword(
+      {},
+      makeFormData({ password: "NewValidPassword1!", subject: "user-a" }),
+    );
+    expect(res.formError).toBe("Your session changed. Open the reset link from your email again.");
     expect(authMock.updateUser).not.toHaveBeenCalled();
   });
 });

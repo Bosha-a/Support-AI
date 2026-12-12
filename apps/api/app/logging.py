@@ -45,6 +45,13 @@ class RedactingFilter(logging.Filter):
     """Logging filter that scrubs messages and exception tracebacks in place."""
 
     def filter(self, record: logging.LogRecord) -> bool:
+        if record.name.startswith("uvicorn.access") and isinstance(record.args, tuple):
+            # uvicorn's AccessFormatter unpacks exactly these args (client, method,
+            # path, http version, status), so redact them in place, never collapse.
+            record.msg = redact(str(record.msg))
+            record.args = tuple(redact(a) if isinstance(a, str) else a for a in record.args)
+            return True
+
         message = record.getMessage()
         if record.exc_info:
             exc_text = _EXCEPTION_FORMATTER.formatException(record.exc_info)

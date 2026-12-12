@@ -6,6 +6,7 @@ import asyncio
 import logging
 import time
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID
 
 import httpx
@@ -214,25 +215,85 @@ async def test_concurrent_unknown_kid_tokens_force_at_most_one_refresh_per_30s()
     assert transport.call_count == 2
 
 
-async def test_refresh_failure_keeps_serving_cached_keys() -> None:
-    """AU-R6: Failed JWKS refresh preserves previously cached keys."""
-    key = KeyPair.generate("ES256", kid="k1")
-    fail_now = False
+class _FakeClock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def _flaky_jwks(key: KeyPair) -> tuple[Any, dict[str, bool]]:
+    state = {"fail": False}
 
     def handler(_request: httpx.Request) -> httpx.Response:
-        if fail_now:
+        if state["fail"]:
             return httpx.Response(503, json={"error": "down"})
         return httpx.Response(200, json=jwks_document(key))
 
-    transport = jwks_transport(handler)
+    return jwks_transport(handler), state
+
+
+async def test_refresh_failure_keeps_serving_cached_keys() -> None:
+    """AU-R6: Failed JWKS refresh preserves previously cached keys."""
+    key = KeyPair.generate("ES256", kid="k1")
+    transport, state = _flaky_jwks(key)
+    clock = _FakeClock()
     async with httpx.AsyncClient(transport=transport) as client:
-        cache = JwksCache(client, JWKS_URL)
+        cache = JwksCache(client, JWKS_URL, clock=clock)
         await verify_access_token(make_token(key), _make_settings(), cache)
-        fail_now = True
-        cache._fetched_at = 0.0  # force TTL expiry on next lookup
+        state["fail"] = True
+        clock.now += 601  # past the 10-minute TTL
         claims = await verify_access_token(make_token(key), _make_settings(), cache)
 
     assert isinstance(claims.sub, UUID)
+
+
+async def test_failed_refresh_sets_a_retry_deadline_au_r6() -> None:
+    """AU-R6: After a failed fetch, callers reuse cached keys without refetching until
+    the retry deadline passes; the successful-fetch time is not touched."""
+    key = KeyPair.generate("ES256", kid="k1")
+    transport, state = _flaky_jwks(key)
+    clock = _FakeClock()
+    async with httpx.AsyncClient(transport=transport) as client:
+        cache = JwksCache(client, JWKS_URL, clock=clock)
+        await verify_access_token(make_token(key), _make_settings(), cache)
+        fetched_at = cache._fetched_at
+        state["fail"] = True
+        clock.now += 601
+        for _ in range(20):
+            await verify_access_token(make_token(key), _make_settings(), cache)
+        assert transport.call_count == 2  # one success, one failed refresh
+        assert cache._fetched_at == fetched_at
+
+        clock.now += 31  # retry deadline passed
+        await verify_access_token(make_token(key), _make_settings(), cache)
+        assert transport.call_count == 3
+
+
+async def test_keys_older_than_max_stale_age_fail_closed_au_r6() -> None:
+    """AU-R6: While the JWKS endpoint stays down, cached keys stop being trusted once
+    the last successful fetch is older than max_stale_seconds."""
+    key = KeyPair.generate("ES256", kid="k1")
+    transport, state = _flaky_jwks(key)
+    clock = _FakeClock()
+    async with httpx.AsyncClient(transport=transport) as client:
+        cache = JwksCache(client, JWKS_URL, clock=clock, max_stale_seconds=3600)
+        await verify_access_token(make_token(key), _make_settings(), cache)
+        state["fail"] = True
+
+        clock.now += 3599
+        await verify_access_token(make_token(key), _make_settings(), cache)
+
+        clock.now += 2
+        with pytest.raises(ApiError) as exc_info:
+            await verify_access_token(make_token(key), _make_settings(), cache)
+        assert exc_info.value.code == AUTH_INVALID_TOKEN
+
+        state["fail"] = False
+        clock.now += 31  # after the retry deadline, a successful fetch restores trust
+        claims = await verify_access_token(make_token(key), _make_settings(), cache)
+        assert isinstance(claims.sub, UUID)
 
 
 async def test_hs256_mode_accepts_hs256_and_refuses_es256() -> None:

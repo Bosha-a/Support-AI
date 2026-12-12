@@ -1,6 +1,9 @@
 import { signOut } from "./(auth)/actions";
 import { createServerSupabase } from "@/lib/supabase/server";
 
+// Only these fixed strings are ever shown, so the query string cannot inject text.
+const NOTICES = new Set(["Your password was updated.", "Sign-out failed. Try again."]);
+
 export default async function HomePage({
   searchParams,
 }: {
@@ -11,7 +14,7 @@ export default async function HomePage({
   const email = typeof data?.claims?.email === "string" ? data.claims.email : null;
   const params = await searchParams;
   const notice =
-    params.message === "Your password was updated." ? params.message : null;
+    params.message && NOTICES.has(params.message) ? params.message : null;
 
   return (
     <main style={{ maxWidth: "28rem" }}>

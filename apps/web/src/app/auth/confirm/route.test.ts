@@ -78,4 +78,20 @@ describe("GET /auth/confirm", () => {
     expect(badType.headers.get("location")).toContain("/auth/error");
     expect(verifyOtpMock).not.toHaveBeenCalled();
   });
+
+  it("never redirects off-origin, even when next normalizes to //host", async () => {
+    verifyOtpMock.mockResolvedValueOnce({ error: null });
+    const { GET } = await import("./route");
+
+    const res = await GET(
+      new NextRequest(
+        "http://127.0.0.1:3000/auth/confirm?token_hash=abc123&type=email&next=%2Fa%2F..%2F%2Fevil.example",
+      ),
+    );
+    expect(res.status).toBe(307);
+    const location = new URL(res.headers.get("location")!);
+    expect(location.hostname).not.toBe("evil.example");
+    expect(["127.0.0.1", "localhost"]).toContain(location.hostname);
+    expect(location.pathname).toBe("/");
+  });
 });

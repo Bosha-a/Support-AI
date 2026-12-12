@@ -5,13 +5,14 @@ import { updatePassword, type AuthActionState } from "../actions";
 
 const initialState: AuthActionState = {};
 
-export function ResetPasswordForm() {
+export function ResetPasswordForm({ subject }: { subject: string }) {
   const [state, formAction, pending] = useActionState(updatePassword, initialState);
 
   return (
     <main style={{ maxWidth: "24rem" }}>
       <h1>Set a new password</h1>
       <form action={formAction} style={{ display: "grid", gap: "0.75rem" }} noValidate>
+        <input type="hidden" name="subject" value={subject} />
         <label htmlFor="password">
           New password
           <input

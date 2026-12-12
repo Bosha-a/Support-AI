@@ -27,5 +27,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(errorUrl, 307);
   }
 
-  return NextResponse.redirect(new URL(next, request.url), 307);
+  // Enforce the origin on the exact URL we send, not only on the pre-normalized input.
+  // Compare with the raw request URL: nextUrl rewrites 127.0.0.1 to localhost.
+  const base = new URL(request.url);
+  const target = new URL(next, base);
+  const destination = target.origin === base.origin ? target : new URL("/", base);
+  return NextResponse.redirect(destination, 307);
 }

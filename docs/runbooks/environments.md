@@ -78,6 +78,16 @@ Marketly El Posts maintains three isolated environments (`development`, `staging
 Configure the following in **Authentication** for both `marketly-supabase-staging` and `marketly-supabase-production`:
 
 1. Enable **Confirm email** (`enable_confirmations = true`) and set **Minimum password length** to `8`.
-2. Set **Site URL** and **Redirect URLs** to that environment's Vercel domain (`https://<domain>/**`).
-3. Paste both email templates from `supabase/templates/confirmation.html` and `supabase/templates/recovery.html` into the Auth email template editor.
-4. Verify that JWT signing keys are asymmetric (`ES256` or `RS256` in `GET <SUPABASE_URL>/auth/v1/.well-known/jwks.json`), and record the signing mode per environment in `docs/adr/0010-auth-signing-and-session.md`.
+2. Set **Site URL** to that environment's bare origin, `https://<domain>` (no path, no wildcard).
+3. Add `https://<domain>/**` to **Redirect URLs**. This is a separate setting: the Site URL is the default link target, and the Redirect URLs are the allowlist for `redirect_to`.
+4. Paste both email templates from `supabase/templates/confirmation.html` and `supabase/templates/recovery.html` into the Auth email template editor.
+5. Verify that JWT signing keys are asymmetric (`ES256` or `RS256` in `GET <SUPABASE_URL>/auth/v1/.well-known/jwks.json`), and record the signing mode per environment in `docs/adr/0010-auth-signing-and-session.md`.
+
+### 5. Rolling Back Auth Email Changes
+
+Confirmation and recovery emails link to `/auth/confirm` on the web app (`supabase/templates/*.html`). Links already sent keep pointing there after any rollback, and reverting a template only changes future mail.
+
+1. **Never roll Vercel back past a deployment without `/auth/confirm`** while the hosted templates link to it. Email links expire after one hour (`otp_expiry` = 3600, set the same on hosted projects). Roll back to a build that still has the route, or keep the route in place.
+2. **To retire `/auth/confirm`:** first change the hosted templates, then wait at least the email link lifetime (one hour) for outstanding links to expire, and only then deploy the web build without the route.
+3. **If a broken deployment already shipped:** redeploy a build that has `/auth/confirm`. Users whose link failed can request a new one: `/forgot-password` for a reset, and the resend button on `/auth/error` or `/check-email` for a confirmation.
+

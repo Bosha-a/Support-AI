@@ -15,4 +15,9 @@ describe("safeNext", () => {
     expect(safeNext(null)).toBe("/");
     expect(safeNext(undefined)).toBe("/");
   });
+
+  it("rejects paths that normalize to a protocol-relative URL", () => {
+    expect(safeNext("/a/..//evil.example")).toBe("/");
+    expect(safeNext("/./%2e/..//evil.example/x")).toBe("/");
+  });
 });

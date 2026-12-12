@@ -24,6 +24,15 @@ type AuthLikeError = {
   status?: number;
 };
 
+/** Network failure or Auth outage: unrelated to the account, so safe to report. */
+function isTransportError(error: (AuthLikeError & { name?: string }) | null | undefined): boolean {
+  return (
+    error?.name === "AuthRetryableFetchError" ||
+    error?.status === 0 ||
+    (typeof error?.status === "number" && error.status >= 500)
+  );
+}
+
 function isRateLimitError(error: AuthLikeError | null | undefined): boolean {
   return (
     error?.status === 429 ||
@@ -53,6 +62,9 @@ export async function signUp(
 
   if (isRateLimitError(error)) {
     return { formError: "Too many attempts. Try again in a few minutes." };
+  }
+  if (isTransportError(error)) {
+    return { formError: "We couldn't reach the sign-up service. Try again." };
   }
 
   redirect(`/check-email?email=${encodeURIComponent(parsed.data.email)}`);
@@ -121,7 +133,13 @@ export async function resendConfirmation(
 
 export async function signOut(): Promise<never> {
   const supabase = await createServerSupabase();
-  await supabase.auth.signOut({ scope: "local" });
+  const { error } = await supabase.auth.signOut({ scope: "local" });
+  if (error) {
+    // supabase-js keeps the session cookies when the sign-out call fails, so the
+    // user is still signed in. Say so instead of showing the signed-out page.
+    console.warn("signOut error code:", error.code ?? "unknown");
+    redirect("/?message=Sign-out%20failed.%20Try%20again.");
+  }
   redirect("/sign-in");
 }
 
@@ -154,6 +172,14 @@ export async function updatePassword(
   const { data } = await supabase.auth.getClaims();
   if (!data?.claims) {
     redirect("/forgot-password");
+  }
+
+  // The form carries the subject the recovery link signed in. If another sign-in
+  // replaced the session since (e.g. in another tab), refuse instead of changing
+  // the password of whoever is signed in now.
+  const subject = formData.get("subject");
+  if (typeof subject !== "string" || subject !== data.claims.sub) {
+    return { formError: "Your session changed. Open the reset link from your email again." };
   }
 
   const parsed = newPasswordSchema.safeParse({

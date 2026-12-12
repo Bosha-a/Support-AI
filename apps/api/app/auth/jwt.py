@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -75,7 +76,16 @@ class TokenClaims(BaseModel):
 
 
 class JwksCache:
-    """Async JWKS key cache with 10-minute TTL, single-flight lock, and 30s cooldown."""
+    """Async JWKS key cache: 10-minute TTL, single-flight lock, 30 s cooldown.
+
+    Failure handling:
+    - After a failed fetch, no further fetch is attempted until a retry deadline
+      (``forced_cooldown_seconds`` later); callers keep using cached keys meanwhile.
+    - Cached keys are trusted for at most ``max_stale_seconds`` after the last
+      successful fetch. Past that, the cache fails closed (every token is refused),
+      so a key Supabase has retired can't stay trusted indefinitely while the
+      JWKS endpoint is unreachable.
+    """
 
     def __init__(
         self,
@@ -84,24 +94,41 @@ class JwksCache:
         *,
         ttl_seconds: float = 600.0,
         forced_cooldown_seconds: float = 30.0,
+        max_stale_seconds: float = 3600.0,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._client = client
         self._url = url
         self._ttl_seconds = ttl_seconds
         self._forced_cooldown_seconds = forced_cooldown_seconds
+        self._max_stale_seconds = max_stale_seconds
+        self._clock = clock
         self._keys: dict[str, tuple[PyJWK, str | None]] = {}
+        # Time of the last *successful* fetch only; failures never touch it.
         self._fetched_at: float | None = None
         self._last_forced_refresh: float | None = None
+        self._retry_after: float | None = None
         self._lock = asyncio.Lock()
 
     def _is_stale(self) -> bool:
-        if self._fetched_at is None or self._fetched_at <= 0.0:
+        if self._fetched_at is None:
             return True
-        return (time.monotonic() - self._fetched_at) >= self._ttl_seconds
+        return (self._clock() - self._fetched_at) >= self._ttl_seconds
+
+    def _enforce_max_stale(self) -> None:
+        if (
+            self._keys
+            and self._fetched_at is not None
+            and (self._clock() - self._fetched_at) >= self._max_stale_seconds
+        ):
+            logger.error("JWKS keys exceeded the maximum stale age; refusing all tokens")
+            self._keys = {}
 
     async def _refresh(self, *, force: bool) -> None:
         async with self._lock:
-            now = time.monotonic()
+            now = self._clock()
+            if self._retry_after is not None and now < self._retry_after:
+                return
             if not force:
                 if self._keys and not self._is_stale():
                     return
@@ -134,18 +161,22 @@ class JwksCache:
                     parsed_keys[kid] = (jwk_obj, alg if isinstance(alg, str) else None)
 
                 self._keys = parsed_keys
-                self._fetched_at = time.monotonic()
+                self._fetched_at = self._clock()
+                self._retry_after = None
             except Exception as exc:
+                self._retry_after = self._clock() + self._forced_cooldown_seconds
                 logger.warning("JWKS refresh failed (%s); keeping cached keys", type(exc).__name__)
 
     async def key_for(self, kid: str) -> tuple[PyJWK, str | None] | None:
         """Return (PyJWK, alg) for kid, refreshing on stale cache or unknown kid."""
         if not self._keys or self._is_stale():
             await self._refresh(force=False)
+        self._enforce_max_stale()
         if kid in self._keys:
             return self._keys[kid]
 
         await self._refresh(force=True)
+        self._enforce_max_stale()
         return self._keys.get(kid)
 
 

@@ -150,4 +150,27 @@ describe("auth server actions", () => {
     await expect(signOut()).rejects.toMatchObject({ location: "/sign-in" });
     expect(authMock.signOut).toHaveBeenCalledWith({ scope: "local" });
   });
+
+  it("returns a retryable error on signUp transport failure instead of claiming an email was sent", async () => {
+    const { signUp } = await import("./actions");
+    authMock.signUp.mockResolvedValueOnce({
+      error: { name: "AuthRetryableFetchError", status: 0, message: "fetch failed" },
+    });
+
+    const state = await signUp(
+      {},
+      makeFormData({ email: "user@example.com", password: "ValidPassword1!" }),
+    );
+    expect(state.formError).toBe("We couldn't reach the sign-up service. Try again.");
+    expect(redirectMock).not.toHaveBeenCalled();
+  });
+
+  it("tells the user when sign-out fails instead of showing the signed-out page", async () => {
+    const { signOut } = await import("./actions");
+    authMock.signOut.mockResolvedValueOnce({ error: { code: "unexpected_failure" } });
+
+    await expect(signOut()).rejects.toMatchObject({
+      location: "/?message=Sign-out%20failed.%20Try%20again.",
+    });
+  });
 });

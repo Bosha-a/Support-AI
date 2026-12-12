@@ -6,7 +6,6 @@ import re
 from typing import Any
 
 import httpx
-from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from app.auth.deps import PUBLIC_ROUTES
@@ -14,6 +13,7 @@ from app.config import Settings
 from app.errors import AUTH_MISSING_TOKEN
 from app.main import create_app
 from tests.support.tokens import KeyPair, jwks_document, jwks_transport
+from tests.unit.test_contract_catalog import CATALOG
 
 _PARAM_VALUES = {
     "brand_kit_id": "00000000-0000-0000-0000-000000000001",
@@ -25,7 +25,8 @@ _PARAM_VALUES = {
 
 _VALID_BODIES: dict[tuple[str, str], dict[str, Any]] = {
     ("PUT", "/api/v1/credentials/{provider}"): {
-        "json": {"api_key": "sk-test-valid-length-api-key-0001"},
+        # Low-entropy placeholder (meets min_length=20) so gitleaks never flags it.
+        "json": {"api_key": "x" * 32},
     },
     ("POST", "/api/v1/brand-kits"): {
         "json": {
@@ -103,29 +104,32 @@ def test_every_non_public_route_requires_bearer_token_au_ac3_sc_002() -> None:
     http_client = httpx.AsyncClient(transport=jwks_transport(jwks_document(key)))
     app = create_app(_make_settings(), http_client=http_client)
 
-    with TestClient(app) as client:
-        openapi = app.openapi()
-        paths = openapi["paths"]
+    expected = {(method.upper(), path) for method, path, *_ in CATALOG}
+    checked: set[tuple[str, str]] = set()
 
-        for route in app.routes:
-            if not isinstance(route, APIRoute):
-                continue
-            for method in sorted(route.methods or ()):
-                if method in {"HEAD", "OPTIONS"}:
-                    continue
-                op = paths[route.path][method.lower()]
-                if (method, route.path) in PUBLIC_ROUTES:
+    with TestClient(app) as client:
+        paths = app.openapi()["paths"]
+
+        for path, operations in paths.items():
+            for method_lower, op in operations.items():
+                method = method_lower.upper()
+                checked.add((method, path))
+                if (method, path) in PUBLIC_ROUTES:
                     assert "security" not in op
                     continue
 
-                assert "security" in op, f"{method} {route.path} missing security"
+                assert "security" in op, f"{method} {path} missing security"
                 assert {"HTTPBearer": []} in op["security"]
-                assert "401" in op["responses"], f"{method} {route.path} missing 401 response"
+                assert "401" in op["responses"], f"{method} {path} missing 401 response"
 
-                kwargs = _VALID_BODIES.get((method, route.path), {})
-                response = client.request(method, _fill_path(route.path), **kwargs)
+                kwargs = _VALID_BODIES.get((method, path), {})
+                response = client.request(method, _fill_path(path), **kwargs)
                 assert response.status_code == 401, (
-                    f"{method} {route.path} returned {response.status_code} instead of 401"
+                    f"{method} {path} returned {response.status_code} instead of 401"
                 )
                 assert response.headers.get("www-authenticate") == "Bearer"
                 assert response.json()["error"]["code"] == AUTH_MISSING_TOKEN
+
+    # Every published operation was checked, and the published set is the frozen catalog,
+    # so this test can't pass vacuously or skip a route.
+    assert checked == expected

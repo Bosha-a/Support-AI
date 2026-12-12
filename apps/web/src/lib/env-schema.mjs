@@ -20,8 +20,19 @@ const absoluteHttpUrl = requiredString()
     message: "must use http:// or https://",
   });
 
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** Auth traffic carries passwords and tokens: plain HTTP only for loopback (local stack). */
+const supabaseUrl = absoluteHttpUrl.refine(
+  (val) => {
+    const url = new URL(val);
+    return url.protocol === "https:" || LOOPBACK_HOSTS.has(url.hostname);
+  },
+  { message: "must use https:// unless the host is localhost or 127.0.0.1" },
+);
+
 export const publicEnvSchema = z.object({
-  NEXT_PUBLIC_SUPABASE_URL: absoluteHttpUrl,
+  NEXT_PUBLIC_SUPABASE_URL: supabaseUrl,
   NEXT_PUBLIC_SUPABASE_ANON_KEY: requiredString()
     .trim()
     .min(1, "must be non-empty"),

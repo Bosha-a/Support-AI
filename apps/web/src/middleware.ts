@@ -20,7 +20,12 @@ export async function middleware(request: NextRequest) {
   if (!isPublicPath(pathname) && !claims) {
     const signInUrl = new URL("/sign-in", request.url);
     signInUrl.searchParams.set("next", `${pathname}${search}`);
-    return NextResponse.redirect(signInUrl, 307);
+    const redirect = NextResponse.redirect(signInUrl, 307);
+    // Keep Supabase's cookie updates (e.g. clearing an invalid session) on the redirect.
+    for (const cookie of response.cookies.getAll()) {
+      redirect.cookies.set(cookie);
+    }
+    return redirect;
   }
 
   return response;

@@ -57,4 +57,17 @@ describe("auth middleware", () => {
     expect(res.status).toBe(200);
     expect(res.cookies.get("sb-test-auth-token")?.value).toBe("refreshed-cookie");
   });
+
+  it("keeps Supabase cookie updates (e.g. a cleared session) on the sign-in redirect", async () => {
+    const baseResponse = NextResponse.next();
+    baseResponse.cookies.set("sb-test-auth-token", "", { maxAge: 0 });
+    updateSessionMock.mockResolvedValue({ response: baseResponse, claims: null });
+    const { middleware } = await import("./middleware");
+
+    const res = await middleware(new NextRequest("http://127.0.0.1:3000/library"));
+    expect(res.status).toBe(307);
+    const cleared = res.cookies.get("sb-test-auth-token");
+    expect(cleared?.value).toBe("");
+    expect(cleared?.maxAge).toBe(0);
+  });
 });

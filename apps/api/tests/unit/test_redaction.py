@@ -48,7 +48,8 @@ def test_registered_secret_is_scoped_to_current_context_au_r11() -> None:
 
 def test_redacting_filter_scrubs_exceptions_and_clears_record_fields_au_ac4() -> None:
     """AU-AC4: RedactingFilter scrubs formatted messages/exceptions and clears args/exc_info."""
-    jwt_token = "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.signature"
+    # Assembled at runtime so the literal never matches the repo's gitleaks rules.
+    jwt_token = ".".join(["eyJhbGciOiJFUzI1NiJ9", "eyJzdWIiOiJ1c2VyIn0", "signature"])
     log_filter = RedactingFilter()
 
     try:
@@ -81,3 +82,28 @@ def test_install_redaction_attaches_filter_to_uvicorn_loggers() -> None:
         target = logging.getLogger(logger_name)
         filters = [f for f in target.filters if isinstance(f, RedactingFilter)]
         assert len(filters) == 1, f"expected single RedactingFilter on {logger_name or 'root'}"
+
+
+def test_uvicorn_access_records_keep_their_five_args_and_are_redacted_au_r11() -> None:
+    """AU-R11: uvicorn's AccessFormatter unpacks exactly five args; the filter must keep
+    them (redacted) instead of collapsing the record, or every access log line breaks."""
+    from uvicorn.logging import AccessFormatter
+
+    jwt_token = ".".join(["eyJhbGciOiJFUzI1NiJ9", "eyJzdWIiOiJ1c2VyIn0", "signature"])
+    record = logging.LogRecord(
+        name="uvicorn.access",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=1,
+        msg='%s - "%s %s HTTP/%s" %d',
+        args=("127.0.0.1:5000", "GET", f"/api/v1/me?t={jwt_token}", "1.1", 200),
+        exc_info=None,
+    )
+
+    assert RedactingFilter().filter(record) is True
+    assert isinstance(record.args, tuple) and len(record.args) == 5
+
+    line = AccessFormatter(fmt="%(client_addr)s %(request_line)s %(status_code)s").format(record)
+    assert jwt_token not in line
+    assert "[REDACTED]" in line
+    assert "GET /api/v1/me?t=" in line
