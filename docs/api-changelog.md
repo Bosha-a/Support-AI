@@ -35,3 +35,8 @@ CI enforces that any pull request modifying `packages/api-client/openapi.json` a
   - `PATCH /api/v1/content/{content_id}`
   - `DELETE /api/v1/content/{content_id}`
   - `POST /api/v1/content/{content_id}/regenerate`
+- **added**: `400 request.malformed` is now declared on `POST /api/v1/brand-kits`, `PATCH /api/v1/brand-kits/{brand_kit_id}`, `PUT /api/v1/brand-kits/{brand_kit_id}/logos/{logo_kind}`, `PATCH /api/v1/content/{content_id}`, `POST /api/v1/content/{content_id}/regenerate`, `PUT /api/v1/credentials/{provider}` and `POST /api/v1/generations`.
+- **added**: `500 internal.error` (`ErrorEnvelope`) is now declared on every operation.
+- **changed**: wrong body types and unparseable form/multipart bodies now return `400 request.malformed` (previously `http.400` for form bodies); rejected CORS preflights now return the `ErrorEnvelope`.
+- **changed**: `ContentPatch.revert_caption` is optional in the generated client types (it already defaulted to `false`).
+- **added**: `putBrandKitLogo` helper in `@marketly/api-client` for multipart logo upload; `createApiClient` now requires an https `baseUrl` (http only for loopback hosts).
