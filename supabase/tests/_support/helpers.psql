@@ -1,0 +1,85 @@
+-- Shared pg_temp test helpers for pgTAP isolation suites.
+-- Included immediately after `begin;` via `\ir _support/helpers.psql`.
+
+create or replace function pg_temp.create_user(
+  p_email text,
+  p_meta jsonb default '{}'::jsonb
+)
+returns uuid
+language plpgsql
+as $$
+declare
+  v_user_id uuid := gen_random_uuid();
+begin
+  insert into auth.users (
+    instance_id,
+    id,
+    aud,
+    role,
+    email,
+    encrypted_password,
+    email_confirmed_at,
+    raw_app_meta_data,
+    raw_user_meta_data,
+    created_at,
+    updated_at,
+    confirmation_token,
+    email_change,
+    email_change_token_new,
+    recovery_token
+  )
+  values (
+    '00000000-0000-0000-0000-000000000000',
+    v_user_id,
+    'authenticated',
+    'authenticated',
+    p_email,
+    '$2a$10$dummyhashdummyhashdummyhashdummyhashdummyhashdummyha',
+    timezone('utc', now()),
+    '{"provider":"email","providers":["email"]}'::jsonb,
+    coalesce(p_meta, '{}'::jsonb),
+    timezone('utc', now()),
+    timezone('utc', now()),
+    '',
+    '',
+    '',
+    ''
+  );
+
+  return v_user_id;
+end;
+$$;
+
+create or replace function pg_temp.authenticate_as(p_user uuid)
+returns void
+language plpgsql
+as $$
+begin
+  execute 'set local role authenticated';
+  perform set_config(
+    'request.jwt.claims',
+    json_build_object('sub', p_user, 'role', 'authenticated')::text,
+    true
+  );
+end;
+$$;
+
+create or replace function pg_temp.as_anon()
+returns void
+language plpgsql
+as $$
+begin
+  execute 'set local role anon';
+  perform set_config('request.jwt.claims', '', true);
+end;
+$$;
+
+create or replace function pg_temp.reset_role()
+returns void
+language plpgsql
+as $$
+begin
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '', true);
+end;
+$$;

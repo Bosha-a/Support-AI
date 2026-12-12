@@ -139,3 +139,17 @@ def format_validation_errors(exc: ValidationError) -> list[str]:
 def get_settings() -> Settings:
     """Return cached validated application settings."""
     return Settings()  # type: ignore[call-arg]
+
+
+def openapi_export_settings() -> Settings:
+    """Return placeholder non-production settings for deterministic OpenAPI export."""
+    return Settings(  # type: ignore[call-arg]
+        _env_file=None,
+        environment="development",
+        supabase_url=AnyHttpUrl("http://127.0.0.1:54321"),
+        supabase_anon_key=SecretStr("export-only-anon-key"),
+        supabase_service_role_key=SecretStr("export-only-service-role-key"),
+        database_url=SecretStr("postgresql://postgres:postgres@127.0.0.1:54322/postgres"),
+        cors_origins=["http://localhost:3000"],
+        git_sha="openapi-export",
+    )

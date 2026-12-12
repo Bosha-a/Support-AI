@@ -25,6 +25,13 @@ Applies to every endpoint of the Marketly El Posts API. Shapes are defined in
 - **Ordering note**: FastAPI parses JSON bodies before running dependencies, so an unauthenticated request with malformed JSON receives `400 request.malformed`; any well-formed unauthenticated request receives `401`.
 - **Known limitation**: Because API verification is stateless, an already-issued access token remains valid until its `exp` (at most 1 hour) even after sign-out; revoking tokens of deleted accounts belongs to feature 018.
 
+## Data access and ownership (Feature 004)
+
+- **User-scoped access**: Route handlers and services must access Postgres and Storage exclusively through `get_user_db` (`UserDb`), filtering explicitly by `CurrentUser.id` in application queries as the first barrier alongside Postgres RLS as the second barrier.
+- **Opaque missing/foreign resources**: Single-resource reads, updates, and deletes must raise `not_found()` (`404`) when a row does not exist or belongs to another user, never `403`.
+- **Privileged access confinement**: Only `app.services.credentials`, `app.storage.signing`, and `app.scripts.delete_account` may import `app.security.service_role`. The service-role key and `database_url` may be referenced only in `app/config.py` and `app/security/` (enforced by `tests/unit/test_service_role_guard.py`).
+- **Isolation matrix**: Every ID-addressed endpoint in `packages/api-client/openapi.json` (except `{provider}` routes) is called by user B with user A's IDs in `tests/integration/test_isolation_matrix.py` (`@pytest.mark.security`), and A's rows and files must be unchanged afterwards. Cross-tenant references inside request bodies are refused by the database's composite foreign keys (`supabase/tests/012_cross_ref.test.sql`). Endpoints whose contract still declares `501` pass while unimplemented (`501` returned for both A and B), and any endpoint declaring `200`/`204`/`404` MUST enforce full isolation or the matrix fails.
+
 ## Headers
 
 | Header | Direction | Rule |

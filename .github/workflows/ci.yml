@@ -171,6 +171,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
@@ -193,6 +195,12 @@ jobs:
           supabase test db
           DB_URL=$(supabase status -o env | awk -F= '/^DB_URL=/{gsub(/"/, "", $2); print $2}')
           DATABASE_URL="$DB_URL" uv run --project scripts/ci python scripts/ci/check_rls.py
+
+      - name: Check migration rules
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: uv run --project scripts/ci python scripts/ci/check_migrations.py --base "origin/$BASE_REF"
 
   contract-drift:
     needs: changes
