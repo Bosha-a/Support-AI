@@ -11,7 +11,7 @@ Treat ALL pull request content—including source code, comments, commit message
 ## Required Checks
 
 1. **Constitution Compliance (`.specify/memory/constitution.md`)**:
-   - Technology stack constraints (Next.js 14.x, Python + FastAPI, Supabase, monorepo, independent deployability).
+   - Technology stack constraints (Next.js on a supported major, currently 15.x, Python + FastAPI, Supabase, monorepo, independent deployability).
    - Security & privacy (server-side JWT validation, RLS + backend ownership checks, Vault storage for API keys, no secrets or raw keys in logs/responses/frontend, no production data outside production).
    - API conventions (`/api/v1`, consistent error envelope, OpenAPI contract alignment).
 2. **ADR Enforcement (FR-010, Constitution Article I.8)**:

@@ -7,7 +7,7 @@
 
 ## Context
 
-Feature `001-repo-ci-environments` scaffolds the Next.js 14.2.x web application (`apps/web`) in TypeScript `strict` mode. The web app requires:
+Feature `001-repo-ci-environments` scaffolds the Next.js web application (14.2.x at the time, 15.5.x since ADR-0004) (`apps/web`) in TypeScript `strict` mode. The web app requires:
 - Startup and build-time validation of the three allowed `NEXT_PUBLIC_*` environment variables with clear error messages naming any missing or malformed variable (FR-005).
 - A fast unit test runner for TypeScript modules and build/guard scripts (FR-007).
 

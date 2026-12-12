@@ -1,5 +1,5 @@
 # Marketly El Posts monorepo .gitignore
-# Layout: apps/web (Next.js 14, pnpm), apps/api (Python 3.12, uv), supabase/, packages/.
+# Layout: apps/web (Next.js 15, pnpm), apps/api (Python 3.12, uv), supabase/, packages/.
 # Lockfiles (pnpm-lock.yaml, uv.lock) are committed on purpose (MR-R3). Never ignore them.
 # Nested .gitignore files (for example .specify/.gitignore) add to these rules.
 

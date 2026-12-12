@@ -1,10 +1,10 @@
 # Marketly El Posts
 
-BYOK (Bring Your Own Key) social media content generation workspace built with Next.js 14, FastAPI, and Supabase.
+BYOK (Bring Your Own Key) social media content generation workspace built with Next.js 15, FastAPI, and Supabase.
 
 ## Repository Layout
 
-- `apps/web`: Next.js 14.2.x (App Router, TypeScript strict) web application
+- `apps/web`: Next.js 15.5.x (App Router, TypeScript strict) web application
 - `apps/api`: Python 3.12 / FastAPI service managed with `uv`
 - `packages/api-client`: Generated TypeScript API schema types (`@marketly/api-client`)
 - `supabase`: Local Supabase config, migrations, pgTAP tests, and local-only `seed.sql`

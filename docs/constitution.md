@@ -10,7 +10,9 @@
 
 ### I. Architecture and Technology Standards
 
-- The frontend MUST use Next.js 14.x with TypeScript.
+- The frontend MUST use Next.js with TypeScript, on a major version that still receives
+  security fixes (currently 15.x). The exact version MUST be pinned, and moving to another
+  major version MUST be documented in an ADR.
 - The backend MUST use Python and FastAPI.
 - Supabase MUST be used for authentication, the PostgreSQL database, Vault, and file storage.
 - The codebase MUST follow a monorepo architecture.
@@ -182,4 +184,4 @@ MUST comply with it.
 - **Compliance review**: Every plan MUST pass a Constitution check before design, and every
   review MUST verify compliance with the principles and the Definition of Done.
 
-**Version**: 1.0.1 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-11
+**Version**: 1.1.0 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-12

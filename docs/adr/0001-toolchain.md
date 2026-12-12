@@ -7,14 +7,14 @@
 
 ## Context
 
-The Marketly El Posts Constitution mandates a Next.js 14.x TypeScript frontend, a Python/FastAPI backend, and Supabase (Article I.1–I.3), pinned version-controlled dependencies (Article VII.5), environment-based configuration validation (Article VII.4), and documented technology approvals (Article I.8). Local development is Windows-only using PowerShell, while CI runs on Linux (`ubuntu-latest`) using cross-platform tooling.
+The Marketly El Posts Constitution mandates a Next.js TypeScript frontend (14.x at the time; supported major since v1.1.0, see ADR-0004), a Python/FastAPI backend, and Supabase (Article I.1–I.3), pinned version-controlled dependencies (Article VII.5), environment-based configuration validation (Article VII.4), and documented technology approvals (Article I.8). Local development is Windows-only using PowerShell, while CI runs on Linux (`ubuntu-latest`) using cross-platform tooling.
 
 ## Decision
 
 Adopt the following core toolchain with exact pins and committed lockfiles:
 
 1. **Node.js & JavaScript Package Management**:
-   - **Node.js 24 LTS** (`engines.node: ">=24 <25"`), with a documented fallback to **Node.js 22 LTS** if `next build` / `next start` on Next.js 14.2.x exhibits runtime incompatibility on Node 24.
+   - **Node.js 24 LTS** (`engines.node: ">=24 <25"`), with a documented fallback to **Node.js 22 LTS** if `next build` / `next start` on the pinned Next.js version exhibits runtime incompatibility on Node 24.
    - **pnpm 9** (`packageManager: "pnpm@9.x"`), activated through Corepack so Windows developer environments and CI share the same package manager version.
    - Root `pnpm-workspace.yaml` managing `apps/*` and `packages/*`, with `pnpm-lock.yaml` committed.
 2. **Python & Backend Tooling (`apps/api`)**:
@@ -34,7 +34,7 @@ Adopt the following core toolchain with exact pins and committed lockfiles:
 
 - Every developer and CI job uses identical tool versions derived from committed manifests and lockfiles.
 - Installs in CI use `--frozen-lockfile` / `--frozen`, failing fast if a lockfile is out of date.
-- Next.js 14.2.x support on Node 24 LTS must be verified during workspace scaffolding; any fallback to Node 22 LTS requires updating this ADR and `package.json` together.
+- Next.js support on Node 24 LTS must be verified (re-verified with 15.5.29, see ADR-0004) during workspace scaffolding; any fallback to Node 22 LTS requires updating this ADR and `package.json` together.
 - Keeping `scripts/ci` in its own uv project isolates CI helper dependencies from the FastAPI runtime image.
 
 ## Alternatives Considered
